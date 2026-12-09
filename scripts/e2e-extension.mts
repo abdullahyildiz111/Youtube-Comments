@@ -76,11 +76,10 @@ try {
   await popup.goto(`chrome-extension://${id}/popup.html`);
   await popup.waitForTimeout(2_000);
 
-  // Turn on Debug replies if the control is present, then load all.
-  const debug = popup.locator('label.debug-switch input[type="checkbox"]');
-  if (await debug.count()) {
-    if (!(await debug.isChecked())) await debug.click();
-  }
+  // Enable console/DOM diagnostics via localStorage (no popup UI).
+  await page.evaluate(() => {
+    localStorage.setItem('comment-catcher:debug-replies', '1');
+  });
   const loadAll = popup.getByRole('button', { name: /Load all|Tümünü yükle/i });
   if (await loadAll.count()) await loadAll.click();
 
@@ -112,7 +111,7 @@ try {
 
   if (!report?.fetchedAll) {
     throw new Error(
-      'Timed out waiting for a finished crawl. Check the popup, click Load all, enable Debug replies.',
+      'Timed out waiting for a finished crawl. Check the popup and click Load all.',
     );
   }
 

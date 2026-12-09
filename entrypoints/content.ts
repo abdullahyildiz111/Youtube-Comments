@@ -44,13 +44,25 @@ import {
 import { isReplyLanguageCode } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
-  DEBUG_REPLIES_KEY,
   SHOW_SPAM_KEY,
   getAutoSummarizeEnabled,
-  getDebugRepliesEnabled,
   getShowSpamComments,
   getReplyLanguage,
 } from '@/lib/settings';
+
+// No UI. Set true here, or localStorage.setItem('comment-catcher:debug-replies','1')
+// on the watch page, to log per-thread reply diagnostics to the console.
+const FORCE_DEBUG_REPLIES = false;
+const DEBUG_REPLIES_STORAGE_KEY = 'comment-catcher:debug-replies';
+
+function debugRepliesEnabled(): boolean {
+  if (FORCE_DEBUG_REPLIES) return true;
+  try {
+    return localStorage.getItem(DEBUG_REPLIES_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 import {
   readSummaryCache,
   saveSummary,
@@ -344,7 +356,6 @@ export default defineContentScript({
     let sortOrder: CommentSortOrder = DEFAULT_COMMENT_SORT_ORDER;
     // Default matches the watch page (extras hidden). Show spam turns this off.
     let hideFilteredComments = true;
-    let debugReplies = false;
     // True once YouTube's own ranking is in the store. Page order is only a
     // stand-in until then, and mixing the two scales would scramble the list.
     let hasFetchedRanks = false;
@@ -526,10 +537,7 @@ export default defineContentScript({
 
     const publishDiagnostics = (report: ReturnType<typeof buildReplyDiagnostics>) => {
       try {
-        (window as Window & { __commentCatcherDiagnostics?: unknown }).__commentCatcherDiagnostics =
-          report;
-        // Also mirror into the DOM so Playwright / page.evaluate can read it
-        // from the page world (content-script window bindings stay isolated).
+        // Invisible JSON node for Playwright / page.evaluate (not shown in the UI).
         let node = document.getElementById(
           'comment-catcher-diagnostics',
         ) as HTMLScriptElement | null;
@@ -541,11 +549,11 @@ export default defineContentScript({
           document.documentElement.appendChild(node);
         }
         node.textContent = JSON.stringify(report);
-        if (debugReplies) {
+        if (debugRepliesEnabled()) {
           console.info('[Comment Catcher] reply diagnostics', report);
         }
       } catch {
-        // Page may deny the assignment; the message response still returns it.
+        // Page may deny the write; the message response still returns the report.
       }
     };
 
@@ -1707,10 +1715,6 @@ export default defineContentScript({
         hideFilteredComments = changes[SHOW_SPAM_KEY]?.newValue !== true;
         publishUpdate();
       }
-      if (DEBUG_REPLIES_KEY in changes) {
-        debugReplies = changes[DEBUG_REPLIES_KEY]?.newValue === true;
-        if (debugReplies) publishDiagnostics(buildReplyDiagnostics());
-      }
 
       if (!(AUTO_SUMMARIZE_KEY in changes)) return;
       autoEnabled = changes[AUTO_SUMMARIZE_KEY]?.newValue === true;
@@ -1840,10 +1844,6 @@ export default defineContentScript({
     void getShowSpamComments().then((showSpam) => {
       hideFilteredComments = !showSpam;
       publishUpdate();
-    });
-    void getDebugRepliesEnabled().then((enabled) => {
-      debugReplies = enabled;
-      if (debugReplies) publishDiagnostics(buildReplyDiagnostics());
     });
 
     // Playwright / page scripts can request a fresh dump without the popup.
