@@ -2,16 +2,25 @@
 
 A WXT, React, and TypeScript browser extension that collects comments as
 YouTube loads them on a video page and summarizes the captured discussion in
-one paragraph. Summaries use Gemini 3.5 Flash-Lite through a small API you
-deploy on Coolify / your Hetzner VPS.
+one paragraph. Summaries and chat go through a small API you deploy on Coolify
+/ your Hetzner VPS. The default model is Gemini 3.5 Flash-Lite; optional cheap
+OpenAI-compatible providers (OpenRouter, DeepSeek, Groq, OpenAI) can be enabled
+with server-side API keys and chosen in the extension Settings page.
 
 ## Run locally
 
 1. Create a free Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey).
-2. Copy `backend/.env.example` to `backend/.env` and paste the key:
+2. Copy `backend/.env.example` to `backend/.env` and paste at least one provider
+   key (Gemini is the default):
 
 ```dotenv
 GEMINI_API_KEY=your_key_here
+# Optional extras — only configured providers appear in Settings:
+# OPENROUTER_API_KEY=...
+# DEEPSEEK_API_KEY=...
+# GROQ_API_KEY=...
+# OPENAI_API_KEY=...
+# AI_FALLBACK_MODEL=openai:gpt-4o-mini
 ```
 
 3. Copy `.env.example` to `.env` for the extension:
@@ -105,10 +114,20 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 ## Cloud AI summaries
 
 - Select **Summarize all comments** in the popup. The extension loads the
-  thread from YouTube first, then sends that set to Gemini.
-- The extension sends only the video ID, title, comment text, and reply flags.
-- The Gemini key lives only on the VPS as a Coolify environment variable. It
-  is never bundled into the extension.
+  thread from YouTube first, then sends a sampled comment set to your backend.
+- Large threads (thousands of comments) are trimmed per comment and capped by
+  total characters, preferring top-liked comments and replies, so free-tier
+  token-per-minute limits and proxy timeouts are much less likely to fail the
+  whole request. The backend can still map-reduce in chunks with retries and
+  optional model fallback when the primary provider returns quota/rate-limit
+  errors.
+- Open **Settings** in the popup (gear icon) to pick any model whose API key is
+  configured on the server. `GET /models` drives that list. The selected model
+  id is sent with summary and chat requests and validated against a server
+  allowlist.
+- The extension sends the video ID, title, comment text, reply flags, optional
+  like counts for ranking, and the selected model id. API keys never leave the
+  VPS.
 - The API validates request sizes, rate-limits each IP to five summaries per
   minute, and treats comments as untrusted content.
 - Gemini free-tier requests may be used by Google to improve its products.
@@ -131,13 +150,37 @@ Then:
 
 1. Push this repository to GitHub/GitLab, or point Coolify at the local repo.
 2. Create a new Coolify application with the build settings above.
-3. Add these environment variables in Coolify:
+3. Add environment variables in Coolify. At least one provider key is required:
 
 ```dotenv
+# Required: at least one of these provider keys
 GEMINI_API_KEY=your_key_here
+# OPENROUTER_API_KEY=
+# DEEPSEEK_API_KEY=
+# GROQ_API_KEY=
+# OPENAI_API_KEY=
+
+# Optional model selection / fallback
 GEMINI_MODEL=gemini-3.5-flash-lite
+DEFAULT_AI_MODEL=gemini:gemini-3.5-flash-lite
+AI_FALLBACK_MODEL=openai:gpt-4o-mini
+
+# Optional OpenRouter metadata
+# OPENROUTER_SITE_URL=https://your-site.example
+# OPENROUTER_APP_NAME=Comment Catcher
+
+# Sampling / chunking knobs (defaults are fine for most installs)
+# SUMMARY_MAX_COMMENT_CHARS=500
+# SUMMARY_MAX_TOTAL_CHARS=120000
+# SUMMARY_MAX_COMMENTS=2000
+# SUMMARY_CHUNK_CHARS=80000
+
 RATE_LIMIT_PER_MINUTE=5
+# EXTENSION_API_TOKEN=change-me
 ```
+
+`docker-compose.yml` forwards the same variables for local or VPS Compose
+deploys. See `backend/.env.example` for the full list.
 
 4. Assign a domain such as `https://summary.yourdomain.com`.
 5. Put that URL in the extension `.env` and rebuild:
@@ -147,9 +190,19 @@ WXT_SUMMARY_API_URL=https://summary.yourdomain.com/summarize
 ```
 
 Then run `npm run zip`. The backend URL is public and safe to bundle;
-`GEMINI_API_KEY` is not.
+provider API keys are not.
 
 Optional: set matching `EXTENSION_API_TOKEN` on Coolify and
 `WXT_SUMMARY_API_TOKEN` in the extension `.env` so random visitors cannot
-use your Gemini quota. Rate limiting still applies either way. For a
+use your AI quota. Rate limiting still applies either way. For a
 store-scale public release, add real user authentication.
+
+## Verify locally
+
+```bash
+npm install
+npm run backend:test
+npm run backend:build
+npm run build
+npx tsx scripts/test-comment-budget.mts
+```
