@@ -135,6 +135,18 @@ export interface UiCopy {
   tooManyRequests: string;
   aiBusy: string;
   aiTimeout: string;
+  openSettings: string;
+  openSettingsTitle: string;
+  settingsTitle: string;
+  settingsIntro: string;
+  settingsModelLabel: string;
+  settingsModelHint: string;
+  settingsLanguageLabel: string;
+  settingsSaved: string;
+  settingsLoadingModels: string;
+  settingsNoModels: string;
+  settingsModelsError: string;
+  settingsReloadModels: string;
 }
 
 const EN: UiCopy = {
@@ -179,14 +191,14 @@ const EN: UiCopy = {
   autoSummarizeOn:
     'Auto summarize is on. Opening a video loads comments and saves the paragraph here.',
   summarizeIntro:
-    'Load the comment thread from YouTube, then summarize it with Gemini. You do not need to scroll the page.',
+    'Load the comment thread from YouTube, then summarize it with your selected AI model. You do not need to scroll the page.',
   summarizeNow: 'Summarize this video now',
   summarizeAll: 'Summarize all comments',
   privacyNote:
-    'Comment text is sent to Gemini through your secure backend. Most videos load in a few seconds.',
+    'Comment text is sent through your secure backend to the AI model you choose in Settings. Large threads are sampled automatically.',
   runsInTab: 'This runs in the tab. You can close the popup.',
   keepPopupOpen: 'Fetching the thread in the background. Keep this popup open.',
-  takesSeconds: 'Long threads can take several minutes.',
+  takesSeconds: 'This usually takes only a few seconds.',
   tryAgain: 'Try again',
   basedOn: 'Based on {count} comments',
   newComments: 'New comments are available',
@@ -243,7 +255,7 @@ const EN: UiCopy = {
   pinned: 'Pinned',
   verified: 'Verified',
   lovedByCreator: 'Loved by the creator',
-  footerSummaries: 'Fast summaries powered by Gemini',
+  footerSummaries: 'Fast summaries powered by cloud AI',
   footerAsk: 'Ask the comments anything',
   noCommentsToSummarize: 'No comments were found to summarize.',
   refreshThenSummarize: 'Refresh the YouTube tab, then try summarizing again.',
@@ -270,8 +282,10 @@ const EN: UiCopy = {
   backendNotConfigured:
     'The cloud summary service is not configured. Set WXT_SUMMARY_API_URL to your Coolify backend and rebuild the extension.',
   backendRejected: 'The summary backend rejected this extension. Check WXT_SUMMARY_API_TOKEN.',
-  rateLimited: 'The free AI service is busy or rate-limited. Please wait a minute and try again.',
-  dailyQuota: 'The free AI quota for today is used up. Please try again tomorrow.',
+  rateLimited:
+    'The AI service is rate-limited. Please wait a minute and try again, or switch models in settings.',
+  dailyQuota:
+    'The AI quota for today is used up. Please try again tomorrow or switch models in settings.',
   commentsTooLarge: 'The captured comments are too large for one summary request.',
   cloudTooSlow: 'The cloud AI took too long to respond. Please try again.',
   backendUnreachable:
@@ -282,8 +296,24 @@ const EN: UiCopy = {
   summaryNotConfigured: 'Summary service is not configured.',
   unauthorized: 'Unauthorized.',
   tooManyRequests: 'Too many summary requests. Please wait a minute.',
-  aiBusy: 'The free AI service is busy. Please try again shortly.',
+  aiBusy:
+    'The AI service is rate-limited. Please wait a minute and try again, or switch models in settings.',
   aiTimeout: 'The AI service took too long to respond.',
+  openSettings: 'Settings',
+  openSettingsTitle: 'Open AI model settings',
+  settingsTitle: 'Comment Catcher settings',
+  settingsIntro:
+    'Choose which backend AI model summarizes comments and answers chat. API keys stay on your Coolify server.',
+  settingsModelLabel: 'AI model',
+  settingsModelHint:
+    'Only models whose API keys are set on the server appear here. The default stays Gemini Flash-Lite.',
+  settingsLanguageLabel: 'Summary and chat language',
+  settingsSaved: 'Saved',
+  settingsLoadingModels: 'Loading available models…',
+  settingsNoModels:
+    'No AI providers are configured on the backend yet. Set at least GEMINI_API_KEY in Coolify.',
+  settingsModelsError: 'Could not load models from the backend.',
+  settingsReloadModels: 'Reload models',
 };
 
 const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
@@ -299,7 +329,11 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
     'backendRejected',
   'The free AI service is busy or rate-limited. Please wait a minute and try again.':
     'rateLimited',
+  'The AI service is rate-limited. Please wait a minute and try again, or switch models in settings.':
+    'rateLimited',
   'The free AI quota for today is used up. Please try again tomorrow.': 'dailyQuota',
+  'The AI quota for today is used up. Please try again tomorrow or switch models in settings.':
+    'dailyQuota',
   'The captured comments are too large for one summary request.': 'commentsTooLarge',
   'The cloud AI took too long to respond. Please try again.': 'cloudTooSlow',
   'The summary backend could not be reached. Check its URL and your internet connection.':

@@ -16,6 +16,8 @@
     "compile:backend": "npm run compile --prefix backend",
     "backend:dev": "npm run dev --prefix backend",
     "backend:build": "npm run build --prefix backend",
+    "backend:test": "npm run test --prefix backend",
+    "test": "npm run backend:test",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

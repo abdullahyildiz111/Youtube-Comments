@@ -28,9 +28,10 @@ interface CommentUpload {
   videoId: string;
   videoTitle: string;
   language: string;
+  modelId: string;
   question: string;
   history: ChatTurn[];
-  comments: Array<{ text: string; isReply: boolean }>;
+  comments: Array<{ text: string; isReply: boolean; likeCount?: string | null }>;
   createdAt: number;
 }
 
@@ -112,6 +113,7 @@ export default defineBackground(() => {
           videoId: request.videoId ?? '',
           videoTitle: request.videoTitle ?? '',
           language: request.language ?? 'en',
+          modelId: request.modelId ?? '',
           question: request.question ?? '',
           history: request.history ?? [],
           comments: [],
@@ -146,12 +148,14 @@ export default defineBackground(() => {
               upload.question,
               upload.history,
               upload.language,
+              upload.modelId || undefined,
             ).then((answer) => ({ ok: true as const, answer }))
           : performSummaryFetch(
               upload.comments,
               upload.videoId,
               upload.videoTitle,
               upload.language,
+              upload.modelId || undefined,
             ).then((summary) => ({ ok: true as const, summary }));
       void run
         .then(sendResponse)
@@ -175,6 +179,7 @@ export default defineBackground(() => {
         request.videoId,
         request.videoTitle,
         request.language,
+        request.modelId,
       )
         .then((summary) => {
           sendResponse({ ok: true, summary });
@@ -194,6 +199,7 @@ export default defineBackground(() => {
         request.question,
         request.history,
         request.language,
+        request.modelId,
       )
         .then((answer) => {
           sendResponse({ ok: true, answer });

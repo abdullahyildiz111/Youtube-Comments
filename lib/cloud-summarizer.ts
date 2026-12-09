@@ -1,16 +1,20 @@
 import type { YouTubeComment } from '@/lib/comments';
+import {
+  selectCommentsForModel,
+  type ModelCommentPayload,
+} from '@/lib/comment-budget';
+import { DEFAULT_AI_MODEL_ID, getSelectedAiModel } from '@/lib/settings';
 
 const LOCAL_API_ORIGIN = 'http://localhost:3000';
-const REQUEST_TIMEOUT_MS = 480_000;
-const MAX_REQUEST_TIMEOUT_MS = 1_200_000;
+const REQUEST_TIMEOUT_MS = 180_000;
+const MAX_REQUEST_TIMEOUT_MS = 480_000;
 
 function modelTimeoutMs(commentCount: number): number {
-  // A long thread is summarized in many Gemini calls, and a busy free tier
-  // waits out its per-minute quota between chunks instead of failing the
-  // whole summary. A few thousand comments can need several minute-long waits.
+  // Comments are sampled before upload, so requests finish much sooner than the
+  // old multi-minute free-tier chunk waits. Keep a generous but bounded ceiling.
   return Math.min(
     MAX_REQUEST_TIMEOUT_MS,
-    Math.max(REQUEST_TIMEOUT_MS, 300_000 + commentCount * 120),
+    Math.max(REQUEST_TIMEOUT_MS, 90_000 + commentCount * 40),
   );
 }
 
@@ -24,9 +28,10 @@ export interface SummaryUploadMessage {
   videoId?: string;
   videoTitle?: string;
   language?: string;
+  modelId?: string;
   question?: string;
   history?: ChatTurn[];
-  comments?: Array<{ text: string; isReply: boolean }>;
+  comments?: ModelCommentPayload[];
 }
 
 export const SUMMARIZE_MESSAGE = 'comment-catcher:summarize' as const;
@@ -35,8 +40,10 @@ export const CHAT_MESSAGE = 'comment-catcher:chat' as const;
 interface SummaryApiResponse {
   summary?: string;
   commentCount?: number;
+  usedComments?: number;
   model?: string;
   error?: string;
+  code?: string;
 }
 
 export interface CloudSummary {
@@ -50,7 +57,8 @@ export interface SummarizeRequest {
   videoId: string;
   videoTitle: string;
   language: string;
-  comments: Array<{ text: string; isReply: boolean }>;
+  modelId?: string;
+  comments: ModelCommentPayload[];
 }
 
 export interface ChatTurn {
@@ -63,15 +71,29 @@ export interface ChatRequest {
   videoId: string;
   videoTitle: string;
   language: string;
+  modelId?: string;
   question: string;
   history: ChatTurn[];
-  comments: Array<{ text: string; isReply: boolean }>;
+  comments: ModelCommentPayload[];
 }
 
 export interface CloudChatAnswer {
   text: string;
   commentCount: number;
   model: string;
+}
+
+export interface AvailableAiModel {
+  id: string;
+  provider: string;
+  label: string;
+  description: string;
+}
+
+export interface ModelsApiResponse {
+  defaultModel?: string;
+  models?: AvailableAiModel[];
+  error?: string;
 }
 
 type SummarizeResponse =
@@ -94,13 +116,14 @@ export class CloudSummaryRequestError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
     this.name = 'CloudSummaryRequestError';
   }
 }
 
-function getBackendUrl(path: '/summarize' | '/chat'): string {
+function getBackendUrl(path: '/summarize' | '/chat' | '/models'): string {
   const configuredUrl = import.meta.env.WXT_SUMMARY_API_URL?.trim();
   const rawUrl = configuredUrl || (import.meta.env.DEV ? LOCAL_API_ORIGIN : '');
 
@@ -108,15 +131,7 @@ function getBackendUrl(path: '/summarize' | '/chat'): string {
 
   try {
     const url = new URL(rawUrl);
-    if (
-      url.pathname === '/' ||
-      url.pathname === '/summarize' ||
-      url.pathname === '/chat'
-    ) {
-      url.pathname = path;
-    } else {
-      url.pathname = path;
-    }
+    url.pathname = path;
     return url.href;
   } catch {
     throw new SummaryBackendNotConfiguredError();
@@ -134,11 +149,41 @@ function apiHeaders(): Record<string, string> {
   return headers;
 }
 
+export async function fetchAvailableModels(): Promise<{
+  defaultModel: string;
+  models: AvailableAiModel[];
+}> {
+  const response = await fetch(getBackendUrl('/models'), {
+    method: 'GET',
+    headers: apiHeaders(),
+  });
+
+  let payload: ModelsApiResponse = {};
+  try {
+    payload = (await response.json()) as ModelsApiResponse;
+  } catch {
+    // Fall through to status handling.
+  }
+
+  if (!response.ok) {
+    throw new CloudSummaryRequestError(
+      response.status,
+      payload.error || 'The model list could not be loaded.',
+    );
+  }
+
+  return {
+    defaultModel: payload.defaultModel || DEFAULT_AI_MODEL_ID,
+    models: Array.isArray(payload.models) ? payload.models : [],
+  };
+}
+
 export async function performSummaryFetch(
-  comments: Array<{ text: string; isReply: boolean }>,
+  comments: ModelCommentPayload[],
   videoId: string,
   videoTitle: string,
   language: string,
+  modelId?: string,
 ): Promise<CloudSummary> {
   if (comments.length === 0) {
     throw new Error('There are no captured comments to summarize.');
@@ -158,6 +203,7 @@ export async function performSummaryFetch(
         videoId,
         videoTitle,
         language,
+        modelId: modelId || (await getSelectedAiModel()),
         comments,
       }),
       signal: controller.signal,
@@ -174,6 +220,7 @@ export async function performSummaryFetch(
       throw new CloudSummaryRequestError(
         response.status,
         payload.error || 'The summary service returned an error.',
+        payload.code,
       );
     }
 
@@ -188,7 +235,7 @@ export async function performSummaryFetch(
     return {
       text: payload.summary.trim(),
       commentCount: payload.commentCount,
-      model: payload.model || 'Gemini Flash-Lite',
+      model: payload.model || 'Gemini 3.5 Flash-Lite',
     };
   } finally {
     globalThis.clearTimeout(timeout);
@@ -203,9 +250,13 @@ export async function uploadCommentsForModel(options: {
   comments: YouTubeComment[];
   question?: string;
   history?: ChatTurn[];
+  modelId?: string;
   yieldBetween?: () => Promise<void>;
 }): Promise<CloudSummary | CloudChatAnswer> {
   const uploadId = crypto.randomUUID();
+  const modelId = options.modelId || (await getSelectedAiModel());
+  const budgeted = selectCommentsForModel(options.comments);
+
   const fail = (response: { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined, fallback: string): never => {
     if (response?.errorName === 'SummaryBackendNotConfiguredError') {
       throw new SummaryBackendNotConfiguredError();
@@ -227,16 +278,14 @@ export async function uploadCommentsForModel(options: {
     videoId: options.videoId,
     videoTitle: options.videoTitle,
     language: options.language,
+    modelId,
     question: options.question,
     history: options.history,
   })) as { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined;
   if (!begin?.ok) fail(begin, 'The summary backend could not be reached.');
 
-  for (let index = 0; index < options.comments.length; index += 400) {
-    const comments = options.comments.slice(index, index + 400).map((comment) => ({
-      text: comment.text,
-      isReply: comment.isReply,
-    }));
+  for (let index = 0; index < budgeted.comments.length; index += 400) {
+    const comments = budgeted.comments.slice(index, index + 400);
     const chunk = (await browser.runtime.sendMessage({
       type: SUMMARY_UPLOAD_MESSAGE,
       phase: 'chunk',
@@ -276,15 +325,14 @@ export async function summarizeCommentsInCloud(
   videoTitle: string,
   language: string,
 ): Promise<CloudSummary> {
+  const budgeted = selectCommentsForModel(comments);
   const request: SummarizeRequest = {
     type: SUMMARIZE_MESSAGE,
     videoId,
     videoTitle,
     language,
-    comments: comments.map((comment) => ({
-      text: comment.text,
-      isReply: comment.isReply,
-    })),
+    modelId: await getSelectedAiModel(),
+    comments: budgeted.comments,
   };
 
   const response = (await browser.runtime.sendMessage(
@@ -318,6 +366,7 @@ interface ChatApiResponse {
   commentCount?: number;
   model?: string;
   error?: string;
+  code?: string;
 }
 
 type ChatResponse =
@@ -330,12 +379,13 @@ type ChatResponse =
     };
 
 export async function performChatFetch(
-  comments: Array<{ text: string; isReply: boolean }>,
+  comments: ModelCommentPayload[],
   videoId: string,
   videoTitle: string,
   question: string,
   history: ChatTurn[],
   language: string,
+  modelId?: string,
 ): Promise<CloudChatAnswer> {
   if (comments.length === 0) {
     throw new Error('There are no captured comments to ask about.');
@@ -355,6 +405,7 @@ export async function performChatFetch(
         videoId,
         videoTitle,
         language,
+        modelId: modelId || (await getSelectedAiModel()),
         question,
         history,
         comments,
@@ -373,6 +424,7 @@ export async function performChatFetch(
       throw new CloudSummaryRequestError(
         response.status,
         payload.error || 'The chat service returned an error.',
+        payload.code,
       );
     }
 
@@ -387,7 +439,7 @@ export async function performChatFetch(
     return {
       text: payload.answer.trim(),
       commentCount: payload.commentCount,
-      model: payload.model || 'Gemini Flash-Lite',
+      model: payload.model || 'Gemini 3.5 Flash-Lite',
     };
   } finally {
     globalThis.clearTimeout(timeout);
@@ -402,17 +454,16 @@ export async function askCommentsInCloud(
   history: ChatTurn[],
   language: string,
 ): Promise<CloudChatAnswer> {
+  const budgeted = selectCommentsForModel(comments);
   const request: ChatRequest = {
     type: CHAT_MESSAGE,
     videoId,
     videoTitle,
     language,
+    modelId: await getSelectedAiModel(),
     question,
     history,
-    comments: comments.map((comment) => ({
-      text: comment.text,
-      isReply: comment.isReply,
-    })),
+    comments: budgeted.comments,
   };
 
   const response = (await browser.runtime.sendMessage(
@@ -451,15 +502,25 @@ export function getCloudSummaryErrorMessage(error: unknown): string {
       return 'The summary backend rejected this extension. Check WXT_SUMMARY_API_TOKEN.';
     }
 
-    if (error.status === 429) {
+    if (error.code === 'DAILY_QUOTA' || /quota for today/i.test(error.message)) {
       return (
         error.message ||
-        'The free AI service is busy or rate-limited. Please wait a minute and try again.'
+        'The AI quota for today is used up. Please try again tomorrow or switch models in settings.'
       );
     }
 
-    if (error.status === 413) {
-      return 'The captured comments are too large for one summary request.';
+    if (error.status === 429) {
+      return (
+        error.message ||
+        'The AI service is rate-limited. Please wait a minute and try again, or switch models in settings.'
+      );
+    }
+
+    if (error.status === 413 || error.code === 'CONTEXT_TOO_LARGE') {
+      return (
+        error.message ||
+        'The captured comments are too large for one summary request.'
+      );
     }
 
     return error.message;

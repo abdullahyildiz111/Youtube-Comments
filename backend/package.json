@@ -7,7 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "compile": "tsc --noEmit"
+    "compile": "tsc --noEmit",
+    "test": "tsx --test --test-concurrency=1 src/*.test.ts src/providers/*.test.ts"
   },
   "engines": {
     "node": ">=22"
