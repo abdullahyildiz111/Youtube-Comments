@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
+import { ConsentGate } from './Consent';
 import {
   applyActionPopupSize,
   currentPopupWindowId,
@@ -44,6 +45,8 @@ if (!isDetachedPopup()) {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <ConsentGate>
+      <App />
+    </ConsentGate>
   </React.StrictMode>,
 );

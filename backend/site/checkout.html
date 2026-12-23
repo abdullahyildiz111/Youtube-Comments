@@ -1,0 +1,11 @@
+<section class="legal checkout" data-token="{{clientToken}}" data-environment="{{environment}}">
+  <h1>Checkout</h1>
+  <p id="checkout-status" role="status">Opening the payment window…</p>
+  <p class="note">
+    Payments are handled by Paddle.com, our reseller and merchant of record. We never see your card
+    number. See the <a href="/terms">terms</a> and the <a href="/refunds">refund policy</a>.
+  </p>
+  <noscript>Paying needs JavaScript. Please switch it on and reload this page.</noscript>
+</section>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script src="/assets/checkout.js"></script>

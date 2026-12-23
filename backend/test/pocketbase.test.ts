@@ -2,7 +2,7 @@
 //   POCKETBASE_BIN=/path/to/pocketbase npm test
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -60,6 +60,9 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   let serviceToken = '';
   let geminiUrl = '';
   let geminiFails = false;
+  let paddleUrl = '';
+  let paddleFails = false;
+  const paddleCalls: Array<{ path: string; body: any }> = [];
 
   async function startApi(overrides: Partial<AppConfig> = {}): Promise<string> {
     const app = createApp({
@@ -123,7 +126,24 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
         }),
       );
     }).listen(0, '127.0.0.1');
-    servers.push(google, gemini);
+    const paddle = createServer(async (request, response) => {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const path = `${request.method} ${request.url}`;
+      paddleCalls.push({ path, body: body ? JSON.parse(body) : null });
+      if (paddleFails) response.statusCode = 500;
+      response.end(
+        JSON.stringify({
+          data: {
+            status: 'active',
+            checkout: { url: 'https://shop.example/checkout?_ptxn=txn_1' },
+            urls: { general: { overview: 'https://portal.example/' } },
+          },
+        }),
+      );
+    }).listen(0, '127.0.0.1');
+    servers.push(google, gemini, paddle);
+    paddleUrl = await listen(paddle);
     const googleUrl = await listen(google);
     geminiUrl = await listen(gemini);
 
@@ -301,6 +321,118 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal((await account(api, token)).plan, 'free');
   });
 
+  it('sells a plan, follows what Paddle reports, and cancels it with the account', async () => {
+    const secret = 'webhook-secret';
+    const api = await startApi({
+      siteUrl: 'https://shop.example',
+      sellerName: 'Seller',
+      supportEmail: 'help@shop.example',
+      paddleApiKey: 'pdl_sdbx_apikey_test',
+      paddleApiBase: paddleUrl,
+      paddleWebhookSecret: secret,
+      paddlePriceId: 'pri_plan',
+      paddleClientToken: 'test_token',
+    });
+    const { token, account: fresh } = (await signIn(api, 'radia')).body;
+    assert.equal(fresh.billing, 'buy');
+    const press = (path: string) => send('POST', `${api}${path}`, undefined, `Bearer ${token}`);
+    assert.equal((await send('POST', `${api}/billing/checkout`)).status, 401);
+    assert.equal((await press('/billing/portal')).status, 404);
+
+    assert.equal((await press('/billing/checkout')).body.url, 'https://shop.example/checkout?_ptxn=txn_1');
+    const { path, body } = paddleCalls.at(-1)!;
+    assert.equal(path, 'POST /transactions');
+    assert.deepEqual(body.items, [{ price_id: 'pri_plan', quantity: 1 }]);
+    assert.deepEqual(body.checkout, { url: 'https://shop.example/checkout' });
+    const userId: string = body.custom_data.user_id;
+
+    const day = 86_400_000;
+    const report = async (status: string, minute: number, extra: object = {}, id = 'sub_1', key = secret) => {
+      const raw = JSON.stringify({
+        event_type: 'subscription.updated',
+        occurred_at: new Date(Date.now() + minute * 60_000).toISOString(),
+        data: {
+          id,
+          status,
+          customer_id: 'ctm_1',
+          custom_data: { user_id: userId },
+          items: [{ price: { id: 'pri_plan' } }],
+          current_billing_period: {
+            starts_at: new Date().toISOString(),
+            ends_at: new Date(Date.now() + 30 * day).toISOString(),
+          },
+          ...extra,
+        },
+      });
+      const ts = Math.floor(Date.now() / 1_000);
+      const h1 = createHmac('sha256', key).update(`${ts}:${raw}`).digest('hex');
+      const reply = await fetch(`${api}/billing/webhook`, {
+        method: 'POST',
+        headers: { 'Paddle-Signature': `ts=${ts};h1=${h1}` },
+        body: raw,
+      });
+      return reply.status;
+    };
+    const plan = async () => {
+      const { plan, billing } = await account(api, token);
+      return `${plan} ${billing}`;
+    };
+
+    assert.equal(await report('active', 0, {}, 'sub_1', 'wrong-secret'), 401);
+    assert.equal(await report('active', 0, { items: [{ price: { id: 'pri_other' } }] }), 200);
+    assert.equal(await plan(), 'free buy');
+
+    assert.equal(await report('active', 1), 200);
+    assert.equal(await plan(), 'paid manage');
+    await press('/billing/checkout');
+    assert.equal(paddleCalls.at(-1)!.path, 'POST /customers/ctm_1/portal-sessions', 'nobody pays twice');
+
+    // Older news, and news about an earlier subscription, change nothing.
+    assert.equal(await report('canceled', 0), 200);
+    assert.equal(await report('canceled', 2, {}, 'sub_0'), 200);
+    assert.equal(await plan(), 'paid manage');
+
+    // Cancelled for the end of the month: still paid, until then.
+    await report('active', 3, { scheduled_change: { action: 'cancel', effective_at: new Date(Date.now() + day).toISOString() } });
+    assert.equal(await plan(), 'paid manage');
+    await report('active', 4, { scheduled_change: { action: 'cancel', effective_at: new Date(Date.now() - 1_000).toISOString() } });
+    assert.equal(await plan(), 'free manage');
+    await report('canceled', -1, { current_billing_period: null });
+    await report('canceled', 5, { current_billing_period: null });
+    // A moment later than the clock here, because the message is dated ahead.
+    const [stored] = (
+      await send('GET', `${pocketBaseUrl}/api/collections/subscriptions/records?filter=(user='${userId}')`, undefined, serviceToken)
+    ).body.items as Array<{ status: string }>;
+    assert.equal(stored!.status, 'canceled');
+
+    assert.equal(await report('active', 6, {}, 'sub_2'), 200);
+    assert.equal(await plan(), 'paid manage');
+    paddleFails = true;
+    assert.equal((await press('/account/delete')).status, 502);
+    paddleFails = false;
+    assert.equal(await plan(), 'paid manage', 'nothing was deleted');
+    assert.equal((await press('/account/delete')).status, 200);
+    assert.ok(paddleCalls.some((call) => call.path === 'POST /subscriptions/sub_2/cancel' && call.body.effective_from === 'immediately'));
+    assert.equal((await press('/account/delete')).status, 401);
+    for (const collection of ['subscriptions', 'ai_usage']) {
+      const left = await send('GET', `${pocketBaseUrl}/api/collections/${collection}/records?filter=(user='${userId}')`, undefined, serviceToken);
+      assert.deepEqual(left.body.items, [], collection);
+    }
+    assert.equal(await report('canceled', 7, {}, 'sub_2'), 200, 'the last message finds no account');
+  });
+
+  it('adds new fields to collections that already exist', async () => {
+    const path = `${pocketBaseUrl}/api/collections/subscriptions`;
+    type Fields = Array<{ name: string }>;
+    const fields = async () => ((await send('GET', path, undefined, serviceToken)).body as unknown as { fields: Fields }).fields;
+    const before = await fields();
+    const old = before.filter(({ name }) => !['customer_id', 'status', 'event_at'].includes(name));
+    assert.equal((await send('PATCH', path, { fields: old }, serviceToken)).status, 200);
+    const api = await startApi();
+    await signIn(api, 'frances');
+    assert.deepEqual((await fields()).map(({ name }) => name).sort(), before.map(({ name }) => name).sort());
+  });
+
   it('stops at the monthly budget, remembers it after a restart, and charges nobody for it', async () => {
     const spend = async () =>
       (
@@ -320,6 +452,18 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal(reply.status, 503);
     assert.match(reply.body.error!, /limit for this month/);
     assert.equal((await account(nearlySpent, token)).used.summaries, 1);
+  });
+
+  it('switches on nightly backups, and leaves a schedule someone chose alone', async () => {
+    const settings = `${pocketBaseUrl}/api/settings`;
+    const backups = async () =>
+      ((await send('GET', settings, undefined, serviceToken)).body as unknown as { backups: { cron: string; cronMaxKeep: number } }).backups;
+    await signIn(await startApi(), 'katherine');
+    assert.equal((await backups()).cron, '0 3 * * *');
+    assert.equal((await backups()).cronMaxKeep, 7);
+    await send('PATCH', settings, { backups: { cron: '0 5 * * *' } }, serviceToken);
+    await signIn(await startApi(), 'katherine');
+    assert.equal((await backups()).cron, '0 5 * * *');
   });
 
   it('keeps the Google settings when it starts again', async () => {

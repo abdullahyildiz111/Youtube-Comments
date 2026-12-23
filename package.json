@@ -2,7 +2,7 @@
   "name": "youtube-comment-catcher",
   "description": "A WXT extension that collects and summarizes YouTube comments through a secure backend.",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",

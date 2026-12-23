@@ -3,17 +3,19 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
-import { Accounts, type AccountStatus, type User } from './accounts.js';
+import { Accounts, isRunning, type AccountStatus, type Session, type User } from './accounts.js';
 import { generateText } from './ai.js';
 import { AiGate } from './ai-gate.js';
 import { MonthlyBudget, pocketBaseSpendStore } from './budget.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
-import { missingKeyMessage, type AppConfig } from './config.js';
+import { missingKeyMessage, missingPaddleSettings, type AppConfig } from './config.js';
 import { AiError } from './errors.js';
 import { DailyCounter, MinuteLimiter } from './limits.js';
+import { Paddle, PaddleError } from './paddle.js';
 import type { ActionKind } from './plans.js';
 import { PocketBase } from './pocketbase.js';
 import { buildChatPrompt, buildSummaryPrompt, type Prompt } from './prompts.js';
+import { addSite } from './site.js';
 import type { AnswerFormat, SummaryRequest } from './types.js';
 import {
   validateChatRequest,
@@ -83,7 +85,7 @@ function errorResponse(context: Context, error: unknown, format: AnswerFormat) {
   switch (code) {
     case 'DAILY_LIMIT':
       return context.json(
-        { error: 'The free AI quota for today is used up. Please try again tomorrow.' },
+        { error: 'The AI limit for today has been reached. Please try again tomorrow.' },
         429,
       );
     case 'MONTHLY_BUDGET':
@@ -95,7 +97,7 @@ function errorResponse(context: Context, error: unknown, format: AnswerFormat) {
       const seconds = Math.ceil((error as AiError).retryAfterMs / 1_000);
       context.header('Retry-After', String(Math.max(1, seconds)));
       return context.json(
-        { error: 'The free AI service is busy. Please try again shortly.' },
+        { error: 'The AI service is busy. Please try again shortly.' },
         429,
       );
     }
@@ -131,7 +133,16 @@ export function createApp(config: AppConfig) {
     config.pocketBaseUrl && config.pocketBaseToken
       ? new PocketBase(config.pocketBaseUrl, config.pocketBaseToken)
       : null;
-  const accounts = pocketBase && new Accounts(pocketBase);
+  const paddle =
+    pocketBase && missingPaddleSettings(config).length === 0
+      ? new Paddle({
+          apiKey: config.paddleApiKey,
+          apiBase: config.paddleApiBase,
+          webhookSecret: config.paddleWebhookSecret,
+          priceId: config.paddlePriceId,
+        })
+      : null;
+  const accounts = pocketBase && new Accounts(pocketBase, paddle !== null);
   accounts?.ready().catch((error: unknown) => {
     console.error('PocketBase is not ready. The next request tries again.', error);
   });
@@ -160,6 +171,8 @@ export function createApp(config: AppConfig) {
       maxAge: 86_400,
     }),
   );
+
+  addSite(app, config);
 
   app.get('/', (context) =>
     context.json({
@@ -267,15 +280,98 @@ export function createApp(config: AppConfig) {
     });
   });
 
-  accountRoute('GET', '/account', async (context, accounts) => {
-    const token = bearerToken(context);
-    const session = token ? await accounts.verify(token) : null;
-    if (!session) return signInRequired(context);
-    // The fresh token keeps people who use the extension signed in.
-    return context.json({
-      token: session.token,
-      account: await accounts.status(session.user),
+  /** An account route for people who are signed in. */
+  function memberRoute(
+    method: 'GET' | 'POST',
+    path: string,
+    handle: (context: Context, session: Session, accounts: Accounts) => Promise<Response>,
+  ): void {
+    accountRoute(method, path, async (context, accounts) => {
+      const token = bearerToken(context);
+      const session = token ? await accounts.verify(token) : null;
+      return session ? handle(context, session, accounts) : signInRequired(context);
     });
+  }
+
+  memberRoute('GET', '/account', async (context, { token, user }, accounts) =>
+    // The fresh token keeps people who use the extension signed in.
+    context.json({ token, account: await accounts.status(user) }),
+  );
+
+  memberRoute('POST', '/account/delete', async (context, { user }, accounts) => {
+    const subscription = await accounts.subscription(user.id);
+    if (isRunning(subscription)) {
+      try {
+        if (!paddle) throw new PaddleError(0, 'Paddle is not set up.');
+        await paddle.cancelNow(subscription.provider_id!);
+      } catch (error) {
+        // Never delete the account of someone who would go on paying.
+        console.error('A subscription could not be cancelled', error);
+        return context.json(
+          { error: 'Your subscription could not be cancelled, so nothing was deleted. Please try again later.' },
+          502,
+        );
+      }
+    }
+    await accounts.deleteUser(user);
+    return context.json({ ok: true });
+  });
+
+  /** Answers with the address of a page at Paddle. */
+  function billingRoute(
+    path: string,
+    findUrl: (paddle: Paddle, user: User, accounts: Accounts) => Promise<string | null>,
+  ): void {
+    memberRoute('POST', path, async (context, { user }, accounts) => {
+      if (!paddle) return context.json({ error: 'Not found.' }, 404);
+      try {
+        const url = await findUrl(paddle, user, accounts);
+        return url ? context.json({ url }) : context.json({ error: 'Not found.' }, 404);
+      } catch (error) {
+        if (!(error instanceof PaddleError)) throw error;
+        console.error('Paddle request failed', error);
+        return context.json(
+          { error: 'Payments are unavailable right now. Please try again shortly.' },
+          502,
+        );
+      }
+    });
+  }
+
+  billingRoute('/billing/checkout', async (paddle, user, accounts) => {
+    const current = await accounts.subscription(user.id);
+    // Nobody should pay twice for the same plan.
+    if (isRunning(current)) {
+      return paddle.createPortalSession(current.customer_id!, current.provider_id!);
+    }
+    return paddle.createCheckout(user.id, `${config.siteUrl}/checkout`);
+  });
+
+  billingRoute('/billing/portal', async (paddle, user, accounts) => {
+    const current = await accounts.subscription(user.id);
+    return current?.customer_id
+      ? paddle.createPortalSession(current.customer_id, current.provider_id!)
+      : null;
+  });
+
+  // Paddle calls this. It repeats a message until the answer is 200.
+  app.post('/billing/webhook', bodyLimit({ maxSize: 200_000 }), async (context) => {
+    if (!paddle || !accounts) return context.json({ error: 'Not found.' }, 404);
+    const rawBody = await context.req.text();
+    if (!paddle.isSigned(rawBody, context.req.header('Paddle-Signature') ?? '')) {
+      return context.json({ error: 'Unauthorized.' }, 401);
+    }
+    try {
+      const change = paddle.readChange(rawBody);
+      if (change) {
+        await accounts.ready();
+        await accounts.saveSubscription(change);
+      }
+      return context.json({ ok: true });
+    } catch (error) {
+      console.error('A message from Paddle could not be handled', error);
+      return context.json({ error: 'Please send this again.' }, 500);
+    }
   });
 
   function aiRoute<T extends SummaryRequest>(

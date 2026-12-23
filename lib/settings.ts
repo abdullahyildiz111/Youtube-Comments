@@ -39,8 +39,12 @@ export async function getReplyLanguage(): Promise<string> {
   const stored = await browser.storage.local.get(REPLY_LANGUAGE_KEY);
   const value = stored[REPLY_LANGUAGE_KEY];
   if (isReplyLanguageCode(value)) return value;
-  await setReplyLanguage(DEFAULT_REPLY_LANGUAGE);
-  return DEFAULT_REPLY_LANGUAGE;
+  const browserLanguage = browser.i18n.getUILanguage();
+  const language =
+    [browserLanguage, browserLanguage.split('-')[0]].find(isReplyLanguageCode) ??
+    DEFAULT_REPLY_LANGUAGE;
+  await setReplyLanguage(language);
+  return language;
 }
 
 export async function setReplyLanguage(language: string): Promise<void> {

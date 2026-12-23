@@ -12,6 +12,8 @@ export interface AccountStatus {
   used: { summaries: number; questions: number };
   limits: { summaries?: number; questions?: number; total?: number };
   resetsAt: string;
+  /** What to offer: buying a plan, or managing the one they have. Missing if neither works. */
+  billing?: 'buy' | 'manage';
 }
 
 export type AccountState =
@@ -22,7 +24,7 @@ export type AccountState =
 
 export interface AccountMessage {
   type: typeof ACCOUNT_MESSAGE;
-  action: 'refresh' | 'sign-in' | 'sign-out';
+  action: 'refresh' | 'sign-in' | 'sign-out' | 'checkout' | 'portal' | 'delete';
 }
 
 export interface AccountReply {
@@ -60,6 +62,16 @@ export async function saveAccountStatus(token: string, status: AccountStatus): P
   await writeAccount({ ...current, status });
 }
 
+/** Whether a bigger plan would let them do this again. */
+export function needsUpgrade(
+  account: AccountState | undefined,
+  kind: 'summaries' | 'questions',
+): boolean {
+  if (account?.kind !== 'signed-in' || account.status.billing !== 'buy') return false;
+  const { used, limits } = account.status;
+  return used[kind] >= (limits[kind] ?? Infinity);
+}
+
 export async function forgetToken(token: string): Promise<void> {
   const current = await readAccount();
   if (current?.kind === 'signed-in' && current.token !== token) return;
@@ -83,6 +95,18 @@ function post(path: string, body: unknown) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+/** A request in the name of the person who is signed in. */
+async function postAsMember(path: string) {
+  const current = await readAccount();
+  const token = current?.kind === 'signed-in' ? current.token : '';
+  const reply = await call(path, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (reply.status === 401) await forgetToken(token);
+  return reply;
 }
 
 /** Asks the backend who is signed in and what is left this month. */
@@ -137,9 +161,37 @@ export async function signIn(): Promise<AccountReply> {
   return { ok: true };
 }
 
+/** Opens the page at Paddle where people pay, or manage what they pay for. */
+async function openBilling(path: '/billing/checkout' | '/billing/portal'): Promise<AccountReply> {
+  const { status, payload } = await postAsMember(path);
+  if (status !== 200 || typeof payload.url !== 'string' || !payload.url.startsWith('https://')) {
+    return {
+      ok: false,
+      error: payload.error || 'Payments are unavailable right now. Please try again shortly.',
+    };
+  }
+  await browser.tabs.create({ url: payload.url });
+  return { ok: true };
+}
+
+async function deleteAccount(): Promise<AccountReply> {
+  const { status, payload } = await postAsMember('/account/delete');
+  if (status !== 200) {
+    return {
+      ok: false,
+      error: payload.error || 'Accounts are unavailable right now. Please try again shortly.',
+    };
+  }
+  await writeAccount({ kind: 'signed-out' });
+  return { ok: true };
+}
+
 export async function runAccountAction(action: AccountMessage['action']): Promise<AccountReply> {
   try {
     if (action === 'sign-in') return await signIn();
+    if (action === 'checkout') return await openBilling('/billing/checkout');
+    if (action === 'portal') return await openBilling('/billing/portal');
+    if (action === 'delete') return await deleteAccount();
     if (action === 'sign-out') await writeAccount({ kind: 'signed-out' });
     else await refreshAccount();
     return { ok: true };
@@ -147,8 +199,7 @@ export async function runAccountAction(action: AccountMessage['action']): Promis
     console.warn('The account request failed', error);
     return {
       ok: false,
-      error:
-        'The summary backend could not be reached. Check its URL and your internet connection.',
+      error: 'Our server could not be reached. Check your internet connection and try again.',
     };
   }
 }

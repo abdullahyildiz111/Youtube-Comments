@@ -31,7 +31,6 @@ import {
 import {
   INNERTUBE_BRIDGE,
   type CommentCountResult,
-  type InnertubeSession,
   type LoadAllProgress,
   type LoadAllResult,
 } from '@/lib/innertube-comments';
@@ -43,6 +42,7 @@ import {
 } from '@/lib/cloud-summarizer';
 import { isReplyLanguageCode } from '@/lib/languages';
 import { ACCOUNT_KEY } from '@/lib/account';
+import { whenConsented } from '@/lib/consent';
 import {
   AUTO_SUMMARIZE_KEY,
   SHOW_SPAM_KEY,
@@ -322,7 +322,10 @@ export default defineContentScript({
   matches: ['*://*.youtube.com/*'],
   runAt: 'document_idle',
 
-  main(ctx) {
+  async main(ctx) {
+    await whenConsented();
+    if (ctx.isInvalid) return;
+
     let activeVideoId = getYouTubeVideoId(window.location.href);
     let videoTitle = '';
     let channelName = '';
@@ -931,32 +934,25 @@ export default defineContentScript({
       return getYouTubeVideoId(window.location.href) === videoId;
     };
 
-    const requestPageSession = (videoId: string) =>
-      new Promise<InnertubeSession>((resolve, reject) => {
+    /** Whether the script inside the page can ask YouTube for comments yet. */
+    const waitForPageClient = () =>
+      new Promise<boolean>((resolve) => {
         const requestId = crypto.randomUUID();
-        const timer = window.setTimeout(() => {
-          window.removeEventListener('message', onMessage);
-          reject(new Error('YouTube client data is not ready. Refresh the video page.'));
-        }, 12_000);
-        const onMessage = (event: MessageEvent) => {
-          if (event.source !== window || event.origin !== window.location.origin) return;
-          const data = event.data as {
-            type?: string;
-            requestId?: string;
-            session?: InnertubeSession;
-            error?: string;
-          } | null;
-          if (!data || data.type !== INNERTUBE_BRIDGE.sessionResult || data.requestId !== requestId) {
-            return;
-          }
+        const finish = (ready: boolean) => {
           window.clearTimeout(timer);
           window.removeEventListener('message', onMessage);
-          if (data.session) resolve(data.session);
-          else reject(new Error(data.error || 'YouTube client data is not ready.'));
+          resolve(ready);
+        };
+        const timer = window.setTimeout(() => finish(false), 12_000);
+        const onMessage = (event: MessageEvent) => {
+          if (event.source !== window || event.origin !== window.location.origin) return;
+          const data = event.data as { type?: string; requestId?: string; ready?: boolean } | null;
+          if (data?.type !== INNERTUBE_BRIDGE.clientResult || data.requestId !== requestId) return;
+          finish(data.ready === true);
         };
         window.addEventListener('message', onMessage);
         window.postMessage(
-          { type: INNERTUBE_BRIDGE.sessionRequest, requestId, videoId },
+          { type: INNERTUBE_BRIDGE.clientRequest, requestId },
           window.location.origin,
         );
       });
@@ -1008,7 +1004,6 @@ export default defineContentScript({
     const crawlFromBackground = async (
       videoId: string,
       generation: number,
-      session: InnertubeSession,
     ): Promise<LoadAllCommentsResponse | null> => {
       const requestId = crypto.randomUUID();
       activeCrawlRequestId = requestId;
@@ -1026,7 +1021,6 @@ export default defineContentScript({
           type: CRAWL_MESSAGES.start,
           requestId,
           videoId,
-          session,
         })) as {
           ok?: boolean;
           count?: number;
@@ -1109,9 +1103,8 @@ export default defineContentScript({
           };
         }
 
-        const session = await requestPageSession(videoId).catch(() => null);
-        if (session && generation === loadGeneration && activeVideoId === videoId) {
-          const background = await crawlFromBackground(videoId, generation, session);
+        if ((await waitForPageClient()) && generation === loadGeneration && activeVideoId === videoId) {
+          const background = await crawlFromBackground(videoId, generation);
           if (background) return background;
         }
 

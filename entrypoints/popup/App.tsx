@@ -33,6 +33,7 @@ import {
   ACCOUNT_KEY,
   ACCOUNT_MESSAGE,
   mayAutoSummarize,
+  needsUpgrade,
   readAccount,
   type AccountMessage,
   type AccountReply,
@@ -994,8 +995,8 @@ function App() {
   const [exportKind, setExportKind] = useState<'csv' | 'pdf' | null>(null);
   const [autoSwitchedOn, setAutoSwitchedOn] = useState(false);
   const [account, setAccount] = useState<AccountState>();
-  const [signingIn, setSigningIn] = useState(false);
-  const [signInError, setSignInError] = useState<string | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
   const autoAllowed = mayAutoSummarize(account);
   const autoSummarize = autoSwitchedOn && autoAllowed;
   const signedOut = account?.kind === 'signed-out';
@@ -1041,7 +1042,8 @@ function App() {
     try {
       const tab = await findVideoTab(targetRef.current);
 
-      if (!tab?.id || (tab.url != null && getYouTubeVideoId(tab.url) === null)) {
+      // The address is only visible on YouTube, the one site the extension may look at.
+      if (!tab?.id || !tab.url || getYouTubeVideoId(tab.url) === null) {
         setState({ kind: 'unsupported' });
         return;
       }
@@ -1075,7 +1077,10 @@ function App() {
       setReplyLanguage(language);
     });
     void readAccount().then(setAccount);
-    void sendAccountAction('refresh');
+    const refreshAccount = () => void sendAccountAction('refresh');
+    refreshAccount();
+    // People come back to this window after paying in another one.
+    window.addEventListener('focus', refreshAccount);
 
     const applySummary = (summary: SavedSummary | undefined) => {
       if (!summary || summary.videoId !== activeVideoIdRef.current) return;
@@ -1154,6 +1159,7 @@ function App() {
     browser.runtime.onMessage.addListener(handleMessage);
     browser.storage.onChanged.addListener(handleStorageChange);
     return () => {
+      window.removeEventListener('focus', refreshAccount);
       browser.runtime.onMessage.removeListener(handleMessage);
       browser.storage.onChanged.removeListener(handleStorageChange);
     };
@@ -1320,14 +1326,20 @@ function App() {
     }
   }, [state, summaryState, copy]);
 
-  const startSignIn = async () => {
-    setSigningIn(true);
-    setSignInError(null);
-    const reply = await sendAccountAction('sign-in');
-    setSigningIn(false);
-    if (reply.ok) setSummaryState((current) => (current.kind === 'error' ? { kind: 'idle' } : current));
-    else if (reply.error) setSignInError(localizeMessage(reply.error, copy));
+  const runAccountAction = async (action: AccountMessage['action']) => {
+    setAccountBusy(true);
+    setAccountError(null);
+    const reply = await sendAccountAction(action);
+    setAccountBusy(false);
+    if (reply.error) setAccountError(localizeMessage(reply.error, copy));
   };
+
+  const plan = account?.kind === 'signed-in' ? account.status.plan : account?.kind;
+  useEffect(() => {
+    // "Sign in" and "limit reached" are no longer true after signing in or upgrading.
+    setSummaryState((current) => (current.kind === 'error' ? { kind: 'idle' } : current));
+    setChatError(null);
+  }, [plan]);
 
   const jumpToComments = async () => {
     if (state.kind !== 'ready') return;
@@ -1973,10 +1985,9 @@ function App() {
         {account && account.kind !== 'off' && (
           <AccountMenu
             account={account}
-            signingIn={signingIn}
-            error={signInError}
-            onSignIn={() => void startSignIn()}
-            onSignOut={() => void sendAccountAction('sign-out')}
+            busy={accountBusy}
+            error={accountError}
+            onAction={(action) => void runAccountAction(action)}
           />
         )}
         <label
@@ -2097,12 +2108,12 @@ function App() {
                       <p>{copy.signInForAi}</p>
                       <button
                         className="summary-button"
-                        onClick={() => void startSignIn()}
-                        disabled={signingIn}
+                        onClick={() => void runAccountAction('sign-in')}
+                        disabled={accountBusy}
                       >
                         {copy.signInWithGoogle}
                       </button>
-                      {signInError && <small className="account-error">{signInError}</small>}
+                      {accountError && <small className="account-error">{accountError}</small>}
                     </div>
                   )}
 
@@ -2155,10 +2166,18 @@ function App() {
                         {signedOut ? (
                           <button
                             className="secondary-button"
-                            onClick={() => void startSignIn()}
-                            disabled={signingIn}
+                            onClick={() => void runAccountAction('sign-in')}
+                            disabled={accountBusy}
                           >
                             {copy.signInWithGoogle}
+                          </button>
+                        ) : needsUpgrade(account, 'summaries') ? (
+                          <button
+                            className="secondary-button"
+                            onClick={() => void runAccountAction('checkout')}
+                            disabled={accountBusy}
+                          >
+                            {copy.upgrade}
                           </button>
                         ) : (
                           <button
@@ -2236,6 +2255,11 @@ function App() {
                   }
                   sending={chatSending}
                   error={chatError}
+                  onUpgrade={
+                    needsUpgrade(account, 'questions')
+                      ? () => void runAccountAction('checkout')
+                      : undefined
+                  }
                   messages={chatMessages}
                   onSend={(question) => void sendChatQuestion(question)}
                   onClear={clearChat}

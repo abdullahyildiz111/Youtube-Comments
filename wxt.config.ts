@@ -1,19 +1,10 @@
 import { defineConfig } from 'wxt';
 
-function summaryHostPermissions(): string[] {
-  const hosts = new Set(['http://localhost:3000/*']);
-  const configuredUrl = process.env.WXT_SUMMARY_API_URL?.trim();
-
-  if (configuredUrl) {
-    try {
-      const url = new URL(configuredUrl);
-      hosts.add(`${url.protocol}//${url.host}/*`);
-    } catch {
-      // The extension still builds if the URL is missing during local work.
-    }
-  }
-
-  return [...hosts];
+/** The server has to be known when the extension is built. */
+function serverHost(isDevelopment: boolean): string[] {
+  const address =
+    process.env.WXT_SUMMARY_API_URL?.trim() || (isDevelopment ? 'http://localhost:3000' : '');
+  return address ? [`${new URL(address).origin}/*`] : [];
 }
 
 // See https://wxt.dev/api/config.html
@@ -22,14 +13,14 @@ export default defineConfig({
   autoIcons: {
     baseIconPath: 'assets/icon.svg',
   },
-  manifest: ({ browser }) => ({
-    name: 'Comment Catcher for YouTube',
+  manifest: ({ browser, mode }) => ({
+    // YouTube's name may only be used in the description.
+    name: 'Comment Catcher',
     description:
-      'Collect YouTube comment threads and summarize them with AI.',
-    permissions: ['activeTab', 'storage', 'cookies', 'declarativeNetRequest', 'identity'],
+      'Load, search and export all comments of a YouTube video, get an AI summary and ask them questions.',
+    permissions: ['storage', 'identity'],
     host_permissions: [
-      ...summaryHostPermissions(),
-      'https://www.youtube.com/*',
+      ...serverHost(mode === 'development'),
       'https://*.youtube.com/*',
     ],
     action: {

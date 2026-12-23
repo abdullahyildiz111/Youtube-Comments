@@ -21,6 +21,21 @@ export interface AppConfig {
   pocketBaseUrl: string;
   /** Token of a PocketBase superuser. */
   pocketBaseToken: string;
+  /** Public address of the website, without a slash at the end. */
+  siteUrl: string;
+  /** Shown on the website: who sells this, how to reach them, and the monthly price. */
+  sellerName: string;
+  supportEmail: string;
+  planPrice: string;
+  /** Address in the Chrome Web Store. Empty until it is published there. */
+  storeUrl: string;
+  /** Nobody can buy a plan until every Paddle setting is there. */
+  paddleApiKey: string;
+  paddleApiBase: string;
+  paddleWebhookSecret: string;
+  paddlePriceId: string;
+  /** Public by design. The checkout page needs it. */
+  paddleClientToken: string;
   /** Requests one client may send per minute. */
   rateLimitPerMinute: number;
   /** Summaries and questions one client may run per UTC day. */
@@ -59,6 +74,10 @@ function amount(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+function webAddress(value: string | undefined): string {
+  return (value?.trim() ?? '').replace(/\/+$/, '');
+}
+
 export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
   const wanted = env.AI_MODEL?.trim() || env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
   const model = /^(?:[\w.-]+\/)?[\w.:-]+$/.test(wanted) ? wanted : DEFAULT_MODEL;
@@ -78,8 +97,21 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
       MAX_COMMENT_BYTES,
     ),
     extensionApiToken: env.EXTENSION_API_TOKEN?.trim() ?? '',
-    pocketBaseUrl: (env.POCKETBASE_URL?.trim() ?? '').replace(/\/+$/, ''),
+    pocketBaseUrl: webAddress(env.POCKETBASE_URL),
     pocketBaseToken: env.POCKETBASE_TOKEN?.trim() ?? '',
+    siteUrl: webAddress(env.SITE_URL),
+    sellerName: env.SELLER_NAME?.trim() ?? '',
+    supportEmail: env.SUPPORT_EMAIL?.trim() ?? '',
+    planPrice: env.PLAN_PRICE?.trim() || '$7.99',
+    storeUrl: webAddress(env.STORE_URL),
+    paddleApiKey: env.PADDLE_API_KEY?.trim() ?? '',
+    // Test keys only work with Paddle's test address, and real ones only with the real one.
+    paddleApiBase: env.PADDLE_API_KEY?.trim().startsWith('pdl_live_')
+      ? 'https://api.paddle.com'
+      : 'https://sandbox-api.paddle.com',
+    paddleWebhookSecret: env.PADDLE_WEBHOOK_SECRET?.trim() ?? '',
+    paddlePriceId: env.PADDLE_PRICE_ID?.trim() ?? '',
+    paddleClientToken: env.PADDLE_CLIENT_TOKEN?.trim() ?? '',
     rateLimitPerMinute: wholeNumber(env.RATE_LIMIT_PER_MINUTE, 5, 1),
     dailyLimitPerClient: wholeNumber(env.DAILY_LIMIT_PER_IP, 50, 1),
     dailyAiCallLimit: wholeNumber(env.DAILY_AI_CALL_LIMIT, 500, 0),
@@ -97,4 +129,20 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
 export function missingKeyMessage(config: AppConfig): string {
   const name = config.aiProvider === 'openrouter' ? 'OPENROUTER_API_KEY' : 'GEMINI_API_KEY';
   return `${name} is missing, and ${config.aiModel} needs it.`;
+}
+
+// The terms name the seller, so nothing is sold without that page.
+const PADDLE_SETTINGS = {
+  SITE_URL: 'siteUrl',
+  SELLER_NAME: 'sellerName',
+  SUPPORT_EMAIL: 'supportEmail',
+  PADDLE_API_KEY: 'paddleApiKey',
+  PADDLE_WEBHOOK_SECRET: 'paddleWebhookSecret',
+  PADDLE_PRICE_ID: 'paddlePriceId',
+  PADDLE_CLIENT_TOKEN: 'paddleClientToken',
+} as const satisfies Record<string, keyof AppConfig>;
+
+/** Names of the settings that selling a plan still needs. */
+export function missingPaddleSettings(config: AppConfig): string[] {
+  return Object.entries(PADDLE_SETTINGS).flatMap(([name, key]) => (config[key] ? [] : [name]));
 }

@@ -1,9 +1,6 @@
 import { ACCOUNT_MESSAGE, runAccountAction, type AccountMessage } from '@/lib/account';
-import {
-  cancelCommentCrawl,
-  ensureYoutubeRequestHeaders,
-  runCommentCrawl,
-} from '@/lib/comment-crawl';
+import { cancelCommentCrawl, runCommentCrawl } from '@/lib/comment-crawl';
+import { hasConsent } from '@/lib/consent';
 import {
   CHAT_MESSAGE,
   SUMMARIZE_MESSAGE,
@@ -17,7 +14,6 @@ import {
   type SummaryUploadMessage,
 } from '@/lib/cloud-summarizer';
 import { COMMENT_MESSAGES, CRAWL_MESSAGES } from '@/lib/comments';
-import type { InnertubeSession } from '@/lib/innertube-comments';
 import {
   OPEN_DETACHED_MESSAGE,
   POPUP_RETARGET_MESSAGE,
@@ -49,11 +45,12 @@ function pruneCommentUploads(): void {
 const commentUploads = new Map<string, CommentUpload>();
 
 export default defineBackground(() => {
-  void ensureYoutubeRequestHeaders().catch(() => undefined);
-
   // A plan can change while the browser is closed.
-  browser.runtime.onStartup.addListener(() => void runAccountAction('refresh'));
-  browser.runtime.onInstalled.addListener(() => void runAccountAction('refresh'));
+  const refresh = async () => {
+    if (await hasConsent()) await runAccountAction('refresh');
+  };
+  browser.runtime.onStartup.addListener(() => void refresh());
+  browser.runtime.onInstalled.addListener(() => void refresh());
 
   browser.tabs.onActivated.addListener((info) => {
     void browser.tabs
@@ -94,10 +91,9 @@ export default defineBackground(() => {
       const request = message as {
         requestId?: string;
         videoId?: string;
-        session?: InnertubeSession;
       };
       const tabId = sender.tab?.id;
-      if (tabId == null || !request.requestId || !request.videoId || !request.session) {
+      if (tabId == null || !request.requestId || !request.videoId) {
         sendResponse({
           ok: false,
           count: 0,
@@ -111,7 +107,6 @@ export default defineBackground(() => {
         tabId,
         requestId: request.requestId,
         videoId: request.videoId,
-        session: request.session,
       }).then(sendResponse);
       return true;
     }

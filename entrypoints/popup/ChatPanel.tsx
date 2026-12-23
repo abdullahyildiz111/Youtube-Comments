@@ -7,6 +7,8 @@ interface ChatPanelProps {
   disabledReason: string;
   sending: boolean;
   error: string | null;
+  /** Offered below the error when a bigger plan would help. */
+  onUpgrade?: () => void;
   messages: ChatMessage[];
   onSend: (question: string) => void;
   onClear: () => void;
@@ -17,6 +19,7 @@ export function ChatPanel({
   disabledReason,
   sending,
   error,
+  onUpgrade,
   messages,
   onSend,
   onClear,
@@ -99,6 +102,11 @@ export function ChatPanel({
       </div>
 
       {error && <p className="chat-error">{error}</p>}
+      {error && onUpgrade && (
+        <button type="button" className="secondary-button chat-upgrade" onClick={onUpgrade}>
+          {copy.upgrade}
+        </button>
+      )}
       {disabled && disabledReason && (
         <p className="chat-hint">{disabledReason}</p>
       )}

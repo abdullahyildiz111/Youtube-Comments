@@ -9,6 +9,7 @@ import {
   type PlanName,
   type Usage,
 } from './plans.js';
+import type { SubscriptionChange } from './paddle.js';
 import { PocketBaseError, type PocketBase } from './pocketbase.js';
 import { prepareDatabase } from './schema.js';
 
@@ -31,6 +32,26 @@ export interface AccountStatus {
   used: Usage;
   limits: PlanLimits;
   resetsAt: string;
+  /** What to offer: buying a plan, or managing the one they have. */
+  billing?: 'buy' | 'manage';
+}
+
+export interface Subscription {
+  id: string;
+  paid_until: string;
+  provider_id?: string;
+  customer_id?: string;
+  status?: string;
+  event_at?: string;
+}
+
+/** Whether Paddle may still charge for it. */
+export function isRunning(subscription: Subscription | null): subscription is Subscription {
+  return Boolean(subscription?.provider_id) && subscription?.status !== 'canceled';
+}
+
+function planOf(subscription: Subscription | null): PlanName {
+  return Date.parse(subscription?.paid_until ?? '') > Date.now() ? 'paid' : 'free';
 }
 
 export interface SignInStart {
@@ -64,7 +85,10 @@ export class Accounts {
   // Counting is read-then-write, so each account's changes wait in line.
   private readonly queues = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly pocketBase: PocketBase) {}
+  constructor(
+    private readonly pocketBase: PocketBase,
+    private readonly sellsPlans = false,
+  ) {}
 
   /** Tried again on the next request if PocketBase was not up yet. */
   ready(): Promise<void> {
@@ -124,20 +148,26 @@ export class Accounts {
   }
 
   async status(user: User): Promise<AccountStatus> {
-    const [plan, usage] = await Promise.all([this.plan(user), this.usage(user, monthKey())]);
-    return this.describe(user, plan, usage);
+    const [subscription, usage] = await Promise.all([
+      this.subscription(user.id),
+      this.usage(user, monthKey()),
+    ]);
+    return this.describe(user, subscription, usage);
   }
 
   /** Counts one action. `allowed` is false, and nothing is counted, at the limit. */
   take(user: User, kind: ActionKind): Promise<{ allowed: boolean; status: AccountStatus }> {
     return this.inLine(user.id, async () => {
       const month = monthKey();
-      const [plan, usage] = await Promise.all([this.plan(user), this.usage(user, month)]);
-      if (!isAllowed(plan, usage, kind)) {
-        return { allowed: false, status: this.describe(user, plan, usage) };
+      const [subscription, usage] = await Promise.all([
+        this.subscription(user.id),
+        this.usage(user, month),
+      ]);
+      if (!isAllowed(planOf(subscription), usage, kind)) {
+        return { allowed: false, status: this.describe(user, subscription, usage) };
       }
       const next = await this.count(user, month, usage, kind, 1);
-      return { allowed: true, status: this.describe(user, plan, next) };
+      return { allowed: true, status: this.describe(user, subscription, next) };
     });
   }
 
@@ -149,21 +179,76 @@ export class Accounts {
     });
   }
 
-  private describe(user: User, plan: PlanName, used: Usage): AccountStatus {
-    return { email: user.email, plan, used, limits: PLAN_LIMITS[plan], resetsAt: nextMonth() };
+  /** Stores what Paddle reported, unless something newer is already known. */
+  saveSubscription(change: SubscriptionChange): Promise<void> {
+    return this.inLine(change.userId, async () => {
+      const user = await this.pocketBase.find(`collections/users/records/${change.userId}`);
+      if (!user) {
+        // Deleting an account cancels its subscription, and that is reported too.
+        if (change.status === 'canceled') return;
+        console.error(`Subscription ${change.subscriptionId} belongs to a deleted account. Cancel it in Paddle.`);
+        return;
+      }
+
+      const current = await this.subscription(change.userId);
+      if (current?.provider_id === change.subscriptionId) {
+        if (Date.parse(current.event_at ?? '') > change.at.getTime()) return;
+      } else if (isRunning(current)) {
+        // An earlier subscription ended after a new one began.
+        if (change.status !== 'active' && change.status !== 'trialing') return;
+        console.error(
+          `One person pays twice: ${current.provider_id} and ${change.subscriptionId}. Refund and cancel one in Paddle.`,
+        );
+      }
+      await saveRecord(
+        this.pocketBase,
+        'subscriptions',
+        current?.id ?? recordId('subscription', change.userId),
+        {
+          paid_until: change.paidUntil.toISOString(),
+          provider: 'paddle',
+          provider_id: change.subscriptionId,
+          customer_id: change.customerId,
+          status: change.status,
+          event_at: change.at.toISOString(),
+        },
+        { user: change.userId },
+      );
+    });
   }
 
-  private async plan(user: User): Promise<PlanName> {
+  /** Removes the person with their plan and counts. Cancel a running subscription first. */
+  deleteUser(user: User): Promise<void> {
+    return this.inLine(user.id, () =>
+      this.pocketBase.request<void>('DELETE', `collections/users/records/${user.id}`),
+    );
+  }
+
+  async subscription(userId: string): Promise<Subscription | null> {
     const query = new URLSearchParams({
-      filter: `user = "${user.id.replace(/[^a-zA-Z0-9_-]/g, '')}"`,
+      filter: `user = "${userId.replace(/[^a-zA-Z0-9_-]/g, '')}"`,
       perPage: '1',
       skipTotal: '1',
     });
-    const { items } = await this.pocketBase.request<{ items: Array<{ paid_until?: string }> }>(
+    const { items } = await this.pocketBase.request<{ items: Subscription[] }>(
       'GET',
       `collections/subscriptions/records?${query}`,
     );
-    return Date.parse(items[0]?.paid_until ?? '') > Date.now() ? 'paid' : 'free';
+    return items[0] ?? null;
+  }
+
+  private describe(user: User, subscription: Subscription | null, used: Usage): AccountStatus {
+    const plan = planOf(subscription);
+    const status: AccountStatus = {
+      email: user.email,
+      plan,
+      used,
+      limits: PLAN_LIMITS[plan],
+      resetsAt: nextMonth(),
+    };
+    if (this.sellsPlans && isRunning(subscription)) status.billing = 'manage';
+    else if (this.sellsPlans && plan === 'free') status.billing = 'buy';
+    return status;
   }
 
   private async usage(user: User, month: string): Promise<Usage> {

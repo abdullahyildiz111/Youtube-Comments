@@ -17,8 +17,8 @@ export const INNERTUBE_BRIDGE = {
   countRequest: 'comment-catcher:comment-count',
   countResult: 'comment-catcher:comment-count-result',
   ready: 'comment-catcher:bridge-ready',
-  sessionRequest: 'comment-catcher:session',
-  sessionResult: 'comment-catcher:session-result',
+  clientRequest: 'comment-catcher:client',
+  clientResult: 'comment-catcher:client-result',
   rawFetch: 'comment-catcher:raw-fetch',
   rawResult: 'comment-catcher:raw-result',
 } as const;
@@ -43,15 +43,6 @@ interface InnertubeContext {
   client: Record<string, unknown>;
   user?: Record<string, unknown>;
   request?: Record<string, unknown>;
-}
-
-export interface InnertubeSession {
-  context: InnertubeContext;
-  apiKey: string;
-  clientName: string;
-  clientVersion: string;
-  visitorId: string;
-  sessionIndex: string;
 }
 
 export class InnertubeRateLimitError extends Error {
@@ -1476,17 +1467,14 @@ export function parseInnertubeText(raw: string): unknown {
   return JSON.parse(raw.replace(/^\)\]\}'/, ''));
 }
 
-export function readInnertubeSession(): InnertubeSession {
-  const context = getInnertubeContext();
-  const client = asRecord(context.client);
-  return {
-    context,
-    apiKey: readString(getYtcfgValue('INNERTUBE_API_KEY')),
-    clientName: String(getYtcfgValue('INNERTUBE_CONTEXT_CLIENT_NAME') ?? '1'),
-    clientVersion: String(getYtcfgValue('INNERTUBE_CLIENT_VERSION') ?? ''),
-    visitorId: readString(getYtcfgValue('VISITOR_DATA'), client?.visitorData),
-    sessionIndex: readString(getYtcfgValue('SESSION_INDEX')) || '0',
-  };
+/** False while youtube.com has not set up its own client data yet. */
+export function hasInnertubeClient(): boolean {
+  try {
+    getInnertubeContext();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchContinuationText(

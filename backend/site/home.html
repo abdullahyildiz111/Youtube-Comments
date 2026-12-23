@@ -1,0 +1,231 @@
+<svg class="sprite" aria-hidden="true">
+  <symbol id="up" viewBox="0 0 24 24"><path d="M7.5 10.5H4.2A1.2 1.2 0 0 0 3 11.7v7.1A1.2 1.2 0 0 0 4.2 20h3.3m0-9.5V20m0-9.5 3.9-6.7c.5-.9 1.6-1.1 2.4-.5.7.5 1 1.4.8 2.2l-1 4H19a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-2 14.4-4.2-4.2 1.5-1.5L10 13.4l6.7-6.7 1.5 1.5L10 16.4Z" /></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="m12 21-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.18L12 21Z" /></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M16 9V4h1a1 1 0 0 0 0-2H7a1 1 0 0 0 0 2h1v5a3 3 0 0 1-3 3v2h5.97v7l1 1 1-1v-7H19v-2a3 3 0 0 1-3-3Z" /></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z" /></symbol>
+  <symbol id="sort" viewBox="0 0 24 24"><path d="M21 5H3a1 1 0 0 0 0 2h18a1 1 0 1 0 0-2Zm-6 6H3a1 1 0 0 0 0 2h12a1 1 0 0 0 0-2Zm-6 6H3a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2Z" /></symbol>
+</svg>
+
+<section class="hero">
+  <h1>Four thousand comments. One&nbsp;paragraph.</h1>
+  <p class="lead">
+    Comment Catcher reads the whole comment section of a YouTube video for you.
+    Get a summary, ask a question, or find that one comment again.
+  </p>
+  <!-- if store -->
+  <a class="button" href="{{storeUrl}}">Add to your browser</a>
+  <p class="note">Free. Works in Chrome, Brave, Edge and other Chromium browsers.</p>
+  <!-- end -->
+  <!-- if not store -->
+  <span class="button is-waiting">Coming soon to the Chrome Web Store</span>
+  <p class="note">For Chrome, Brave, Edge and other Chromium browsers.</p>
+  <!-- end -->
+</section>
+
+<figure class="scene">
+  <div class="window" aria-hidden="true">
+    <div class="toolbar">
+      <span class="address">youtube.com/watch</span>
+      <img src="/assets/icon.svg" alt="" width="20" height="20" />
+    </div>
+    <div class="watch">
+      <div class="player">
+        <svg viewBox="0 0 660 236" preserveAspectRatio="xMinYMax slice">
+          <defs>
+            <linearGradient id="room" x2="1" y2="1"><stop stop-color="#cdb79f" /><stop offset=".55" stop-color="#8d7460" /><stop offset="1" stop-color="#3a2d27" /></linearGradient>
+            <linearGradient id="desk" x2="0" y2="1"><stop stop-color="#6f5341" /><stop offset="1" stop-color="#2b1f19" /></linearGradient>
+            <linearGradient id="back" x2="1" y2="1"><stop stop-color="#7fb3a8" /><stop offset=".45" stop-color="#3f6f78" /><stop offset="1" stop-color="#263a55" /></linearGradient>
+            <linearGradient id="fade" x2="0" y2="1"><stop offset=".45" stop-opacity="0" /><stop offset="1" stop-opacity=".78" /></linearGradient>
+            <radialGradient id="lens"><stop stop-color="#33455a" /><stop offset=".5" stop-color="#0d141d" /><stop offset="1" stop-color="#04070b" /></radialGradient>
+            <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="15" /></filter>
+            <filter id="near" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8" /></filter>
+          </defs>
+          <rect width="660" height="236" fill="url(#room)" />
+          <g filter="url(#soft)">
+            <rect x="30" y="-60" width="150" height="190" fill="#fff0d8" opacity=".75" />
+            <rect x="205" y="-60" width="90" height="190" fill="#fff0d8" opacity=".5" />
+            <path d="M560 160c-30-60-10-130 30-190 10 60 60 70 40 190z" fill="#33463a" />
+            <path d="M610 170c0-70 40-110 80-140v140z" fill="#25382d" />
+          </g>
+          <rect y="142" width="660" height="94" fill="url(#desk)" />
+          <ellipse cx="342" cy="190" rx="150" ry="24" fill="#000" opacity=".5" filter="url(#near)" />
+          <g transform="rotate(-9 330 80)">
+            <rect x="270" y="-84" width="136" height="272" rx="25" fill="#16202b" />
+            <rect x="273" y="-82" width="130" height="268" rx="23" fill="url(#back)" />
+            <path d="M273 60 403-30v90L273 150z" fill="#fff" opacity=".09" />
+            <rect x="284" y="-70" width="62" height="66" rx="17" fill="#22333f" opacity=".85" />
+            <circle cx="338" cy="112" r="7" fill="#fff" opacity=".35" />
+          </g>
+          <rect width="660" height="236" fill="url(#fade)" />
+          <rect x="14" y="196" width="632" height="3.5" rx="1.7" fill="#fff" opacity=".35" />
+          <rect x="14" y="196" width="359" height="3.5" rx="1.7" fill="#f03" />
+          <circle cx="373" cy="197.7" r="6.5" fill="#f03" />
+          <g fill="#fff">
+            <path d="M24 211v15h5v-15zm9 0v15h5v-15z" />
+            <path d="M58 215v7h5l6 5v-17l-6 5zm14-1.5a6 6 0 0 1 0 10z" />
+            <text x="88" y="223.5" font-size="13">8:15 / 14:32</text>
+            <path d="M600 212h20v14h-20zm2.5 2.5v9h15v-9zM632 212h6v2.5h-3.5v3.5H632zm8 0h6v6h-2.5v-3.5H640zm-8 8h2.5v3.5h3.5v2.5h-6zm11.5 0h2.5v6h-6v-2.5h3.5z" />
+          </g>
+        </svg>
+      </div>
+      <p class="video-title">My new phone after one month: worth it?</p>
+      <div class="channel">
+        <img src="/assets/avatar-mira.svg" alt="" />
+        <div><b>Mira Tests Things <svg><use href="#check" /></svg></b><span>318K subscribers</span></div>
+        <span class="subscribe">Subscribe</span>
+        <span class="pill"><svg><use href="#up" /></svg>21K<i></i><svg class="flip"><use href="#up" /></svg></span>
+      </div>
+      <p class="comments-head"><b>4,126 Comments</b><span><svg><use href="#sort" /></svg>Sort by</span></p>
+      <ul class="comments">
+        <li class="has-replies">
+          <img src="/assets/avatar-mira.svg" alt="" />
+          <div>
+            <p class="pinned"><svg><use href="#pin" /></svg>Pinned by @MiraTestsThings</p>
+            <p class="by"><b class="owner">@MiraTestsThings <svg><use href="#check" /></svg></b> 2 weeks ago</p>
+            <p>The battery test starts at <a>8:15</a>. I will repeat it after the December update and pin the result here 👍</p>
+            <p class="votes"><svg><use href="#up" /></svg>412<svg class="flip"><use href="#up" /></svg><b>Reply</b></p>
+            <p class="replies">58 replies <svg><use href="#down" /></svg></p>
+          </div>
+        </li>
+        <li class="has-replies">
+          <img src="/assets/avatar-okan.svg" alt="" />
+          <div>
+            <p class="by"><b>@okan_builds</b> 2 weeks ago</p>
+            <p>Great phone, silly price. My old one lasted two days, this one barely makes it to dinner</p>
+            <p class="votes"><svg><use href="#up" /></svg>864<svg class="flip"><use href="#up" /></svg><b>Reply</b></p>
+            <p class="replies">32 replies <svg><use href="#down" /></svg></p>
+          </div>
+        </li>
+        <li>
+          <img src="/assets/avatar-nord.svg" alt="" />
+          <div>
+            <p class="by"><b>@nordlicht-ina</b> 11 days ago</p>
+            <p>came for the phone, stayed for the dog at <a>4:12</a> 😂</p>
+            <p class="votes"><svg><use href="#up" /></svg>377<svg class="flip"><use href="#up" /></svg><span class="loved"><img src="/assets/avatar-mira.svg" alt="" /><svg><use href="#heart" /></svg></span><b>Reply</b></p>
+          </div>
+        </li>
+        <li>
+          <img src="/assets/avatar-cay.svg" alt="" />
+          <div>
+            <p class="by"><b>@cay.saati.42</b> 12 days ago</p>
+            <p>Pil konusunda aynısını yaşıyorum, akşama kalmıyor 😅</p>
+            <p class="votes"><svg><use href="#up" /></svg>431<svg class="flip"><use href="#up" /></svg><b>Reply</b></p>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+  <img class="popup" src="/assets/popup.webp" width="420" height="580" alt="Comment Catcher open on a video page. It has loaded 4,080 comments and shows a one-paragraph summary: viewers praise the review and the night photos, and complain about the battery and the price." />
+  <figcaption class="note">The video, names and comments are made up.</figcaption>
+</figure>
+
+<div id="features" class="features">
+  <section>
+    <div>
+      <h2>Ask, and the comments answer</h2>
+      <p>
+        “Is it worth the money?” “What broke first?” Ask in your own words, in your own language. The
+        answer comes from what people wrote under the video, not from the web.
+      </p>
+    </div>
+    <img src="/assets/ask.webp" width="392" height="284" alt="A question about whether last year’s case fits, answered from the comments" />
+  </section>
+  <section>
+    <div>
+      <h2>Find any comment, replies included</h2>
+      <p>
+        Comment Catcher loads the whole thread without scrolling. Then look for a word, a name or a
+        time in the video, and see every match at once.
+      </p>
+    </div>
+    <img src="/assets/search.webp" width="430" height="475" alt="Searching for the word battery, with every match highlighted" />
+  </section>
+  <section>
+    <div>
+      <h2>Keep them as a spreadsheet or PDF</h2>
+      <p>
+        One click saves every loaded comment with its author, date, likes and replies. Useful for
+        creators, students and anyone who counts what people say.
+      </p>
+    </div>
+    <div class="sheet" role="img" aria-label="The exported comments in a spreadsheet">
+      <table aria-hidden="true">
+        <thead>
+          <tr><td></td><td>A</td><td>B</td><td>C</td><td>D</td><td>E</td></tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><th>Author</th><th>Published</th><th>Likes</th><th>Replies</th><th>Text</th></tr>
+          <tr><td>2</td><td>@MiraTestsThings</td><td>2 weeks ago</td><td>412</td><td>58</td><td>The battery test starts at 8:15. I will repeat it after</td></tr>
+          <tr><td>3</td><td>@tidepool.notes</td><td>2 weeks ago</td><td>1.2K</td><td>14</td><td>Finally a review that explains things without shouting</td></tr>
+          <tr><td>4</td><td>@okan_builds</td><td>2 weeks ago</td><td>864</td><td>32</td><td>Great phone, silly price. My old one lasted two days</td></tr>
+          <tr><td>5</td><td>@quietkettle-k2d</td><td>13 days ago</td><td>512</td><td>9</td><td>does last year’s case fit?? nobody ever says</td></tr>
+          <tr><td>6</td><td>@cay.saati.42</td><td>12 days ago</td><td>431</td><td>6</td><td>Pil konusunda aynısını yaşıyorum, akşama kalmıyor 😅</td></tr>
+          <tr><td>7</td><td>@paperplane_7731</td><td>11 days ago</td><td>388</td><td>11</td><td>I returned mine after a week. Lovely camera, but</td></tr>
+          <tr><td>8</td><td>@nordlicht-ina</td><td>11 days ago</td><td>377</td><td>3</td><td>came for the phone, stayed for the dog at 4:12 😂</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section id="pricing" class="pricing">
+  <h2>Free to use. Pay only for more AI.</h2>
+  <div class="plans">
+    <article>
+      <h3>Free</h3>
+      <p class="price">$0</p>
+      <ul>
+        <li>Load, sort, search and export without limits</li>
+        <li>{{freeSummaries}} AI summaries a month</li>
+        <li>{{freeQuestions}} AI questions a month</li>
+      </ul>
+    </article>
+    <article class="is-paid">
+      <h3>Paid plan</h3>
+      <p class="price">{{price}} <span>a month</span></p>
+      <ul>
+        <li>Everything in Free</li>
+        <li>{{paidActions}} AI actions a month: each summary or question is one</li>
+        <li>Automatic summaries when you open a video, which count too</li>
+      </ul>
+    </article>
+  </div>
+  <p class="note">
+    You upgrade inside the extension. The plan renews every month until you cancel, which you can do
+    there at any time. Sales tax may be added or included at checkout.
+    <a href="/refunds">Not happy? You have 14 days to get your money back.</a>
+  </p>
+</section>
+
+<section id="questions" class="questions">
+  <h2>Questions</h2>
+  <div>
+    <details>
+      <summary>Does the AI read every comment?</summary>
+      <p>
+        On almost every video, yes. On extremely long threads it reads the comments YouTube ranks
+        highest, and the summary says how many of them it used.
+      </p>
+    </details>
+    <details>
+      <summary>What do you do with my data?</summary>
+      <p>
+        Comments leave your browser only when you ask for a summary or an answer, or when you switched
+        on automatic summaries. They are not stored on our server, and usernames are not sent. The
+        <a href="/privacy">privacy policy</a> has the details.
+      </p>
+    </details>
+    <details>
+      <summary>Can the AI be wrong?</summary>
+      <p>Yes. It can miss or misread things, so check the comments themselves before you rely on it.</p>
+    </details>
+    <details>
+      <summary>How do I cancel?</summary>
+      <p>
+        Open the extension, click the account button, then “Manage subscription”. You keep the paid plan
+        until the end of the month you paid for.
+      </p>
+    </details>
+  </div>
+</section>

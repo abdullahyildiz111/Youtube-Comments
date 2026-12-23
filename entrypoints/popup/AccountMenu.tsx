@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AccountState, AccountStatus } from '@/lib/account';
+import type { AccountMessage, AccountState, AccountStatus } from '@/lib/account';
 import { fill, useUiText, type UiCopy } from '@/lib/ui-text';
+import { LegalLinks } from './LegalLinks';
 
 interface AccountMenuProps {
   account: Exclude<AccountState, { kind: 'off' }>;
-  signingIn: boolean;
+  busy: boolean;
   error: string | null;
-  onSignIn: () => void;
-  onSignOut: () => void;
+  onAction: (action: AccountMessage['action']) => void;
 }
 
 function AccountIcon() {
@@ -30,10 +30,15 @@ function usageLines({ used, limits }: AccountStatus, copy: UiCopy): string[] {
   ];
 }
 
-export function AccountMenu({ account, signingIn, error, onSignIn, onSignOut }: AccountMenuProps) {
+export function AccountMenu({ account, busy, error, onAction }: AccountMenuProps) {
   const { language, copy } = useUiText();
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setDeleting(false);
+  }, [open, account.kind]);
 
   useEffect(() => {
     if (!open) return;
@@ -85,31 +90,85 @@ export function AccountMenu({ account, signingIn, error, onSignIn, onSignOut }: 
                   }),
                 })}
               </small>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => {
-                  setOpen(false);
-                  onSignOut();
-                }}
-              >
-                {copy.signOut}
-              </button>
+              {account.status.billing === 'buy' && (
+                <>
+                  <small>{copy.upgradeHint}</small>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy}
+                    onClick={() => onAction('checkout')}
+                  >
+                    {copy.upgrade}
+                  </button>
+                </>
+              )}
+              {account.status.billing === 'manage' && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => onAction('portal')}
+                >
+                  {copy.manageSubscription}
+                </button>
+              )}
+              {deleting ? (
+                <div className="account-delete" role="alertdialog" aria-label={copy.deleteAccount}>
+                  <p>
+                    {copy.deleteWarning}
+                    {account.status.billing === 'manage' && ` ${copy.deletePaidWarning}`}
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary-button is-danger"
+                    disabled={busy}
+                    onClick={() => onAction('delete')}
+                  >
+                    {copy.deleteAccount}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => setDeleting(false)}
+                  >
+                    {copy.cancel}
+                  </button>
+                </div>
+              ) : (
+                <div className="account-links">
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setOpen(false);
+                      onAction('sign-out');
+                    }}
+                  >
+                    {copy.signOut}
+                  </button>
+                  <button type="button" className="text-button" onClick={() => setDeleting(true)}>
+                    {copy.deleteAccount}
+                  </button>
+                </div>
+              )}
             </>
           ) : (
             <>
               <p>{copy.signInForAi}</p>
-              {error && <p className="account-error">{error}</p>}
               <button
                 type="button"
                 className="primary-button"
-                disabled={signingIn}
-                onClick={onSignIn}
+                disabled={busy}
+                onClick={() => onAction('sign-in')}
               >
                 {copy.signInWithGoogle}
               </button>
             </>
           )}
+          {error && <p className="account-error">{error}</p>}
+          <LegalLinks copy={copy} />
         </div>
       )}
     </div>

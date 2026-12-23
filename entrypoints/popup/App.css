@@ -532,6 +532,77 @@ main {
   color: #8c4242;
 }
 
+.account-links,
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.account-links .text-button {
+  padding: 0;
+}
+
+.account-links .text-button,
+.consent-actions .text-button {
+  color: #5f5a69;
+}
+
+.account-delete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.secondary-button.is-danger {
+  color: #ffffff;
+  background: #b3261e;
+  border-color: #b3261e;
+}
+
+.legal-links a {
+  color: #7f7f87;
+  font-size: 11px;
+}
+
+.chat-upgrade {
+  margin: 0 0 10px;
+}
+
+.consent {
+  height: 100%;
+  padding: 24px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  color: #37333f;
+  background: #ffffff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.consent h1 {
+  margin: 0;
+  color: #17171a;
+  font-size: 20px;
+}
+
+.consent p {
+  margin: 0;
+}
+
+.consent-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+}
+
+.consent-actions .primary-button {
+  margin-top: 0;
+}
+
 .language-anchor {
   position: relative;
   flex: none;

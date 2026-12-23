@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react';
+import { UI_ACCOUNT } from '@/lib/ui-account';
 import { UI_CHROME } from '@/lib/ui-chrome';
 import { UI_PACKS } from '@/lib/ui-translations';
 
@@ -121,9 +122,7 @@ export interface UiCopy {
   videoChanged: string;
   loadTimedOut: string;
   loadCommentsThenAsk: string;
-  backendNotConfigured: string;
-  backendRejected: string;
-  rateLimited: string;
+  aiUnavailable: string;
   dailyQuota: string;
   commentsTooLarge: string;
   cloudTooSlow: string;
@@ -131,7 +130,6 @@ export interface UiCopy {
   bodyTooLarge: string;
   invalidJson: string;
   notFound: string;
-  summaryNotConfigured: string;
   unauthorized: string;
   tooManyRequests: string;
   aiBusy: string;
@@ -155,6 +153,24 @@ export interface UiCopy {
   accountsUnavailable: string;
   signInFailed: string;
   signInNotReady: string;
+  upgrade: string;
+  upgradeHint: string;
+  manageSubscription: string;
+  paymentsUnavailable: string;
+  deleteAccount: string;
+  deleteWarning: string;
+  deletePaidWarning: string;
+  cancel: string;
+  cancelFailed: string;
+  privacyPolicy: string;
+  terms: string;
+  consentTitle: string;
+  consentRead: string;
+  consentSend: string;
+  consentAccount: string;
+  consentPromise: string;
+  consentAgree: string;
+  consentDecline: string;
 }
 
 const EN: UiCopy = {
@@ -202,8 +218,7 @@ const EN: UiCopy = {
     'Load the comment thread from YouTube, then summarize it with AI. You do not need to scroll the page.',
   summarizeNow: 'Summarize this video now',
   summarizeAll: 'Summarize all comments',
-  privacyNote:
-    'Comment text is sent to an AI service through your secure backend. Most videos load in a few seconds.',
+  privacyNote: 'The comments go to our server and an AI service for this. We do not store them.',
   runsInTab: 'This runs in the tab. You can close the popup.',
   keepPopupOpen: 'Fetching the thread in the background. Keep this popup open.',
   takesSeconds: 'Long threads can take several minutes.',
@@ -288,22 +303,18 @@ const EN: UiCopy = {
   videoChanged: 'The video changed before comments finished loading.',
   loadTimedOut: 'Timed out while loading comments from YouTube.',
   loadCommentsThenAsk: 'Load comments first, then ask a question.',
-  backendNotConfigured:
-    'The cloud summary service is not configured. Set WXT_SUMMARY_API_URL to your Coolify backend and rebuild the extension.',
-  backendRejected: 'The summary backend rejected this extension. Check WXT_SUMMARY_API_TOKEN.',
-  rateLimited: 'The free AI service is busy or rate-limited. Please wait a minute and try again.',
-  dailyQuota: 'The free AI quota for today is used up. Please try again tomorrow.',
+  aiUnavailable: 'The AI service is not available right now. Please try again later.',
+  dailyQuota: 'The AI limit for today has been reached. Please try again tomorrow.',
   commentsTooLarge: 'The captured comments are too large for one summary request.',
   cloudTooSlow: 'The cloud AI took too long to respond. Please try again.',
   backendUnreachable:
-    'The summary backend could not be reached. Check its URL and your internet connection.',
+    'Our server could not be reached. Check your internet connection and try again.',
   bodyTooLarge: 'Request body is too large.',
   invalidJson: 'Request body must be valid JSON.',
   notFound: 'Not found.',
-  summaryNotConfigured: 'Summary service is not configured.',
   unauthorized: 'Unauthorized.',
   tooManyRequests: 'Too many summary requests. Please wait a minute.',
-  aiBusy: 'The free AI service is busy. Please try again shortly.',
+  aiBusy: 'The AI service is busy. Please try again shortly.',
   aiTimeout: 'The AI service took too long to respond.',
   account: 'Account',
   signInForAi: 'Sign in to get 3 AI summaries and 5 questions free every month.',
@@ -324,8 +335,31 @@ const EN: UiCopy = {
   accountsUnavailable: 'Accounts are unavailable right now. Please try again shortly.',
   signInFailed: 'Sign-in failed. Please try again.',
   signInNotReady: 'Sign-in is not set up yet.',
+  upgrade: 'Upgrade',
+  upgradeHint: 'The paid plan has 200 AI actions a month and automatic summaries.',
+  manageSubscription: 'Manage subscription',
+  paymentsUnavailable: 'Payments are unavailable right now. Please try again shortly.',
+  deleteAccount: 'Delete account',
+  deleteWarning: 'This deletes your account, plan and counts from our server. It cannot be undone.',
+  deletePaidWarning: 'Your subscription also ends right away.',
+  cancel: 'Cancel',
+  cancelFailed:
+    'Your subscription could not be cancelled, so nothing was deleted. Please try again later.',
+  privacyPolicy: 'Privacy policy',
+  terms: 'Terms',
+  consentTitle: 'Before you start',
+  consentRead:
+    'On YouTube video pages, the extension reads the video title, the channel and the comments, and loads the rest of the comments from YouTube. This stays in your browser.',
+  consentSend:
+    'When you ask for a summary or an answer, or switch on automatic summaries, it sends the comment texts, the video title and ID, and your question to our server, which passes them to an AI service. We do not store them.',
+  consentAccount:
+    'If you sign in with Google, we store your name, email address, profile picture, plan and monthly counts.',
+  consentPromise: 'We never sell your data or use it for ads.',
+  consentAgree: 'I agree',
+  consentDecline: 'Not now',
 };
 
+// The server can be older or newer than the extension, so its earlier wordings stay here.
 const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
   'Open a YouTube video first.': 'openVideoFirst',
   'The video changed before comments finished loading.': 'videoChanged',
@@ -333,24 +367,20 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
   'No comments were found to summarize.': 'noCommentsToSummarize',
   'Load comments first, then ask a question.': 'loadCommentsThenAsk',
   'The comments could not be summarized.': 'couldNotSummarize',
-  'The cloud summary service is not configured. Set WXT_SUMMARY_API_URL to your Coolify backend and rebuild the extension.':
-    'backendNotConfigured',
-  'The summary backend rejected this extension. Check WXT_SUMMARY_API_TOKEN.':
-    'backendRejected',
-  'The free AI service is busy or rate-limited. Please wait a minute and try again.':
-    'rateLimited',
+  [EN.aiUnavailable]: 'aiUnavailable',
+  'Summary service is not configured.': 'aiUnavailable',
+  [EN.dailyQuota]: 'dailyQuota',
   'The free AI quota for today is used up. Please try again tomorrow.': 'dailyQuota',
   'The captured comments are too large for one summary request.': 'commentsTooLarge',
   'The cloud AI took too long to respond. Please try again.': 'cloudTooSlow',
-  'The summary backend could not be reached. Check its URL and your internet connection.':
-    'backendUnreachable',
+  [EN.backendUnreachable]: 'backendUnreachable',
   'Request body is too large.': 'bodyTooLarge',
   'Request body must be valid JSON.': 'invalidJson',
   'Not found.': 'notFound',
-  'Summary service is not configured.': 'summaryNotConfigured',
   Unauthorized: 'unauthorized',
   'Unauthorized.': 'unauthorized',
   'Too many summary requests. Please wait a minute.': 'tooManyRequests',
+  [EN.aiBusy]: 'aiBusy',
   'The free AI service is busy. Please try again shortly.': 'aiBusy',
   'The AI service took too long to respond.': 'aiTimeout',
   'Sign in to use AI summaries and questions.': 'signInRequired',
@@ -361,6 +391,8 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
   'Accounts are unavailable right now. Please try again shortly.': 'accountsUnavailable',
   'Sign-in failed. Please try again.': 'signInFailed',
   'Sign-in is not set up yet.': 'signInNotReady',
+  [EN.paymentsUnavailable]: 'paymentsUnavailable',
+  [EN.cancelFailed]: 'cancelFailed',
 };
 
 export function localizeMessage(message: string, copy: UiCopy): string {
@@ -516,12 +548,14 @@ export function uiText(language: string): UiCopy {
   const pack = UI_PACKS[language] ?? (alias ? UI_PACKS[alias] : undefined) ?? UI_PACKS[base];
   const chrome =
     UI_CHROME[language] ?? (alias ? UI_CHROME[alias] : undefined) ?? UI_CHROME[base];
+  const account =
+    UI_ACCOUNT[language] ?? (alias ? UI_ACCOUNT[alias] : undefined) ?? UI_ACCOUNT[base];
   const search =
     SEARCH_COPY[language] ??
     (alias ? SEARCH_COPY[alias] : undefined) ??
     SEARCH_COPY[base];
-  if (!pack && !chrome && !search) return EN;
-  const copy = { ...EN, ...pack, ...chrome, ...search };
+  if (!pack && !chrome && !search && !account) return EN;
+  const copy = { ...EN, ...pack, ...chrome, ...search, ...account };
   // Older translations still mention a fixed comment cap in this sentence.
   if (copy.summarizeIntro.includes('{count}')) copy.summarizeIntro = EN.summarizeIntro;
   return copy;

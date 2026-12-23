@@ -5,7 +5,7 @@ import {
   fetchAllVideoComments,
   fetchContinuationText,
   fetchVideoCommentCount,
-  readInnertubeSession,
+  hasInnertubeClient,
   type CommentCountRequest,
   type CommentCountResult,
   type LoadAllProgress,
@@ -113,30 +113,15 @@ export default defineContentScript({
         return;
       }
 
-      if (data.type === INNERTUBE_BRIDGE.sessionRequest) {
-        const requestId = (data as { requestId?: string }).requestId;
-        if (typeof requestId !== 'string') return;
-        try {
-          const session = JSON.parse(JSON.stringify(readInnertubeSession())) as ReturnType<
-            typeof readInnertubeSession
-          >;
-          window.postMessage(
-            { type: INNERTUBE_BRIDGE.sessionResult, requestId, session },
-            window.location.origin,
-          );
-        } catch (error) {
-          window.postMessage(
-            {
-              type: INNERTUBE_BRIDGE.sessionResult,
-              requestId,
-              error:
-                error instanceof Error
-                  ? error.message
-                  : 'YouTube client data is not ready. Refresh the video page.',
-            },
-            window.location.origin,
-          );
-        }
+      if (data.type === INNERTUBE_BRIDGE.clientRequest) {
+        window.postMessage(
+          {
+            type: INNERTUBE_BRIDGE.clientResult,
+            requestId: data.requestId,
+            ready: hasInnertubeClient(),
+          },
+          window.location.origin,
+        );
         return;
       }
 

@@ -35,6 +35,10 @@ const USERS_SETTINGS = {
   authAlert: { enabled: false },
 };
 
+// Every night, and a week of them. They stay on the same disk, so they help
+// against mistakes, not against losing the server.
+const BACKUPS = { cron: '0 3 * * *', cronMaxKeep: 7 };
+
 function usersAreLocked(users: UsersCollection): boolean {
   return (
     users.createRule === USERS_SETTINGS.createRule &&
@@ -47,12 +51,15 @@ function usersAreLocked(users: UsersCollection): boolean {
   );
 }
 
-/** Creates the missing collections and closes the open defaults. Safe to repeat. */
+/** Creates the missing collections and fields, and closes the open defaults. Safe to repeat. */
 export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
   const users = await pocketBase.request<UsersCollection>('GET', 'collections/users');
   if (!usersAreLocked(users)) {
     await pocketBase.request('PATCH', 'collections/users', USERS_SETTINGS);
   }
+
+  const { backups } = await pocketBase.request<{ backups?: { cron?: string } }>('GET', 'settings');
+  if (!backups?.cron) await pocketBase.request('PATCH', 'settings', { backups: BACKUPS });
 
   const user = {
     name: 'user',
@@ -70,6 +77,10 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
         { name: 'paid_until', type: 'date', required: true },
         { name: 'provider', type: 'text' },
         { name: 'provider_id', type: 'text' },
+        { name: 'customer_id', type: 'text' },
+        { name: 'status', type: 'text' },
+        // When Paddle's newest message about it happened.
+        { name: 'event_at', type: 'date' },
         ...TIMESTAMPS,
       ],
       indexes: ['CREATE UNIQUE INDEX idx_subscriptions_user ON subscriptions (user)'],
@@ -98,7 +109,16 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
   ];
 
   for (const collection of collections) {
-    if (await pocketBase.find(`collections/${collection.name}`)) continue;
-    await pocketBase.request('POST', 'collections', { type: 'base', ...PRIVATE, ...collection });
+    const path = `collections/${collection.name}`;
+    const existing = await pocketBase.find<{ fields: Array<{ name: string }> }>(path);
+    if (!existing) {
+      await pocketBase.request('POST', 'collections', { type: 'base', ...PRIVATE, ...collection });
+      continue;
+    }
+    const names = new Set(existing.fields.map((field) => field.name));
+    const added = collection.fields.filter((field) => !names.has(field.name));
+    if (added.length > 0) {
+      await pocketBase.request('PATCH', path, { fields: [...existing.fields, ...added] });
+    }
   }
 }

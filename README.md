@@ -1,9 +1,9 @@
-# Comment Catcher for YouTube
+# Comment Catcher
 
-A WXT, React, and TypeScript browser extension that collects comments as
-YouTube loads them on a video page and summarizes the captured discussion in
-one paragraph. Summaries go through a small API you deploy on Coolify / your
-Hetzner VPS. The API uses Gemini 3.5 Flash-Lite unless you choose another model.
+A WXT, React, and TypeScript browser extension that loads the comments of a
+YouTube video, and lets people search, export, summarize and question them.
+Everything about AI, accounts and payments goes through a small API in
+`backend/`, which also serves the website.
 
 ## Run locally
 
@@ -208,12 +208,12 @@ AI_COMMENT_BYTES=900000
 - Some models charge more for long requests. `openai/gpt-6-luna` doubles its
   price above 272,000 tokens, which is why the example stays under 1,000,000
   bytes. The two prices are those of its long requests.
-- Only companies that do not store comments or train on them are used
-  (`data_collection: deny`).
+- Only companies that do not train on the comments are used
+  (`data_collection: deny`). Some keep them for a while to detect abuse.
 - `AI_EFFORT` is how long the model thinks first. The default is `none` with
   OpenRouter and `minimal` with Gemini. Some models cannot turn thinking off and
   need `low`, which is written `model@low` in the comparison below.
-- `PRIVACY.md` has to name who receives the comments.
+- The privacy policy has to name who receives the comments. See `PRIVACY.md`.
 
 To compare models on real threads before choosing one, put the keys in
 `backend/.env` and run, for example:
@@ -257,8 +257,62 @@ up in. To set it up:
    when it expires, or when that superuser's password changes.
 5. Set `POCKETBASE_URL` to the PocketBase domain and redeploy the API.
 
+People can delete their account in the extension. That cancels a running
+subscription first, then removes the account, its plan and its counts.
+
 To give an account the paid plan by hand, add a record to `subscriptions` with
 the user and a `paid_until` date.
 
 `npm test` covers this only if `POCKETBASE_BIN` points at a PocketBase program;
 it then runs against a temporary database.
+
+## Website
+
+The API serves a product page, the terms, the refund and privacy policies and the
+checkout page from `backend/site/`. It stays off until `SELLER_NAME` and
+`SUPPORT_EMAIL` are set, because the legal pages have to name the seller.
+
+| Setting | Meaning |
+| --- | --- |
+| `SITE_URL` | Public address of the API, such as `https://example.com` |
+| `SELLER_NAME` | Legal name of whoever sells the plan |
+| `SUPPORT_EMAIL` | Shown on the website |
+| `PLAN_PRICE` | Only text, `$7.99` by default. Paddle decides what is charged |
+| `STORE_URL` | Address in the Chrome Web Store, once it is there |
+
+The extension opens `/privacy` and `/terms` at the address in
+`WXT_SUMMARY_API_URL`, so both have to be the same server.
+
+## Payments
+
+[Paddle](https://www.paddle.com) sells the paid plan and handles the sales tax.
+The upgrade button appears when accounts, the website and all of these work.
+Start with a [sandbox account](https://sandbox-vendors.paddle.com/signup), which
+takes only test cards. The API recognises test and live keys by themselves.
+
+1. **Catalog > Products**: create the plan with one monthly price. Set
+   `PADDLE_PRICE_ID` to the ID of the price (`pri_...`).
+2. **Developer tools > Authentication**: create an API key that may write
+   transactions, subscriptions and customer portal sessions
+   (`PADDLE_API_KEY`), and a client-side token (`PADDLE_CLIENT_TOKEN`).
+3. **Developer tools > Notifications**: add `<SITE_URL>/billing/webhook` with all
+   `subscription` events. Set `PADDLE_WEBHOOK_SECRET` to its secret key.
+4. **Checkout > Checkout settings**: set the default payment link to
+   `<SITE_URL>/checkout`. A live account also has to get the domain approved.
+5. Redeploy, upgrade in the extension and pay with the card 4242 4242 4242 4242.
+
+Paddle repeats a message until the API has stored it, and the API ignores
+repeated, old and forged ones. A failed renewal keeps the plan for two days.
+
+## Backups and alerts
+
+- The API switches on nightly PocketBase backups at 03:00 UTC and keeps seven.
+  They are on the server's own disk. Also switch on **Backups** for the server at
+  Hetzner: those copies are stored apart from it and contain everything.
+- `.github/workflows/uptime.yml` asks the API and the database for an answer
+  every 30 minutes. GitHub sends an email when that fails.
+
+## Publish the extension
+
+Set `WXT_SUMMARY_API_URL` in `.env`, raise the version in `package.json` and run
+`npm run zip`. The texts and pictures for the store are in `store/`.

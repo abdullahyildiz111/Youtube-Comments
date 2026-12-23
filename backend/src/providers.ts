@@ -116,7 +116,8 @@ const openRouter: Provider = {
       temperature,
       reasoning: { effort: config.aiEffort, exclude: true },
       provider: {
-        // Only companies that do not keep the text or train on it.
+        // Only companies that do not collect the text or train on it. Some still keep
+        // it for a while to detect abuse, which the privacy policy says.
         data_collection: 'deny',
         max_price: { prompt: config.aiInputPrice, completion: config.aiOutputPrice },
       },

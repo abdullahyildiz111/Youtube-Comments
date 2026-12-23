@@ -462,19 +462,16 @@ export async function askCommentsInCloud(
 
 export function getCloudSummaryErrorMessage(error: unknown): string {
   if (error instanceof SummaryBackendNotConfiguredError) {
-    return 'The cloud summary service is not configured. Set WXT_SUMMARY_API_URL to your Coolify backend and rebuild the extension.';
+    return 'The AI service is not available right now. Please try again later.';
   }
 
   if (error instanceof CloudSummaryRequestError) {
     if (error.status === 401 && error.message === 'Unauthorized.') {
-      return 'The summary backend rejected this extension. Check WXT_SUMMARY_API_TOKEN.';
+      return 'The AI service is not available right now. Please try again later.';
     }
 
     if (error.status === 429) {
-      return (
-        error.message ||
-        'The free AI service is busy or rate-limited. Please wait a minute and try again.'
-      );
+      return error.message || 'The AI service is busy. Please try again shortly.';
     }
 
     if (error.status === 413) {
@@ -489,7 +486,7 @@ export function getCloudSummaryErrorMessage(error: unknown): string {
   }
 
   if (error instanceof TypeError) {
-    return 'The summary backend could not be reached. Check its URL and your internet connection.';
+    return 'Our server could not be reached. Check your internet connection and try again.';
   }
 
   return error instanceof Error
