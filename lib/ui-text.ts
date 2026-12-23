@@ -48,6 +48,7 @@ export interface UiCopy {
   takesSeconds: string;
   tryAgain: string;
   basedOn: string;
+  basedOnTop: string;
   newComments: string;
   cappedAt: string;
   update: string;
@@ -193,21 +194,22 @@ const EN: UiCopy = {
   collectorHint:
     'The collector could not connect. Refresh the video page once, then open this popup again.',
   aiSummary: 'AI summary',
-  aiSummaryHint: 'One paragraph from the full comment thread',
+  aiSummaryHint: 'One paragraph from the comment thread',
   cloudAi: 'Cloud AI',
   autoSummarizeOn:
     'Auto summarize is on. Opening a video loads comments and saves the paragraph here.',
   summarizeIntro:
-    'Load the comment thread from YouTube, then summarize it with Gemini. You do not need to scroll the page.',
+    'Load the comment thread from YouTube, then summarize it with AI. You do not need to scroll the page.',
   summarizeNow: 'Summarize this video now',
   summarizeAll: 'Summarize all comments',
   privacyNote:
-    'Comment text is sent to Gemini through your secure backend. Most videos load in a few seconds.',
+    'Comment text is sent to an AI service through your secure backend. Most videos load in a few seconds.',
   runsInTab: 'This runs in the tab. You can close the popup.',
   keepPopupOpen: 'Fetching the thread in the background. Keep this popup open.',
   takesSeconds: 'Long threads can take several minutes.',
   tryAgain: 'Try again',
   basedOn: 'Based on {count} comments',
+  basedOnTop: 'Based on the top {used} of {total} comments',
   newComments: 'New comments are available',
   cappedAt: 'Stopped early at {count}',
   update: 'Update',
@@ -262,7 +264,7 @@ const EN: UiCopy = {
   pinned: 'Pinned',
   verified: 'Verified',
   lovedByCreator: 'Loved by the creator',
-  footerSummaries: 'Fast summaries powered by Gemini',
+  footerSummaries: 'Fast summaries powered by AI',
   footerAsk: 'Ask the comments anything',
   noCommentsToSummarize: 'No comments were found to summarize.',
   refreshThenSummarize: 'Refresh the YouTube tab, then try summarizing again.',

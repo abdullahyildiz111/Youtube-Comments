@@ -4,16 +4,16 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { Accounts, type AccountStatus, type User } from './accounts.js';
+import { generateText } from './ai.js';
 import { AiGate } from './ai-gate.js';
 import { MonthlyBudget, pocketBaseSpendStore } from './budget.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
-import type { AppConfig } from './config.js';
+import { missingKeyMessage, type AppConfig } from './config.js';
 import { AiError } from './errors.js';
-import { generateText } from './gemini.js';
 import { DailyCounter, MinuteLimiter } from './limits.js';
 import type { ActionKind } from './plans.js';
 import { PocketBase } from './pocketbase.js';
-import { buildChatPrompt, buildSummaryPrompt } from './prompts.js';
+import { buildChatPrompt, buildSummaryPrompt, type Prompt } from './prompts.js';
 import type { AnswerFormat, SummaryRequest } from './types.js';
 import {
   validateChatRequest,
@@ -22,9 +22,9 @@ import {
   validateSummaryRequest,
 } from './validation.js';
 
-// The extension sends at most 120,000 bytes of comments. JSON quoting can
-// double that, and the chat history comes on top.
-const MAX_BODY_BYTES = 1_000_000;
+// JSON quoting can double the size of short comments, and the chat history comes
+// on top.
+const maxBodyBytes = (commentBytes: number) => Math.max(1_000_000, commentBytes * 2 + 100_000);
 
 // Several people can share one address, so with accounts this only stops floods.
 const REQUESTS_PER_ADDRESS_PER_MINUTE = 60;
@@ -168,7 +168,10 @@ export function createApp(config: AppConfig) {
       health: '/health',
       summarize: 'POST /summarize',
       chat: 'POST /chat',
-      geminiConfigured: Boolean(config.geminiApiKey),
+      aiConfigured: Boolean(config.aiApiKey),
+      model: config.aiModel,
+      // Tells the extension how much to send.
+      commentBytes: config.commentBytes,
       accounts: Boolean(accounts),
     }),
   );
@@ -202,8 +205,8 @@ export function createApp(config: AppConfig) {
   }
 
   function reject(context: Context, client: string) {
-    if (!config.geminiApiKey) {
-      console.error('GEMINI_API_KEY is not configured.');
+    if (!config.aiApiKey) {
+      console.error(missingKeyMessage(config));
       return context.json({ error: 'Summary service is not configured.' }, 503);
     }
 
@@ -278,8 +281,8 @@ export function createApp(config: AppConfig) {
   function aiRoute<T extends SummaryRequest>(
     path: string,
     format: AnswerFormat,
-    validate: (body: unknown) => T | string,
-    buildPrompt: (request: T) => string,
+    validate: (body: unknown, commentBytes: number) => T | string,
+    buildPrompt: (request: T) => Prompt,
     resultKey: 'summary' | 'answer',
   ): void {
     const kind: ActionKind = resultKey === 'summary' ? 'summary' : 'question';
@@ -287,7 +290,7 @@ export function createApp(config: AppConfig) {
     app.post(
       path,
       bodyLimit({
-        maxSize: MAX_BODY_BYTES,
+        maxSize: maxBodyBytes(config.commentBytes),
         onError: (context) => context.json({ error: 'Request body is too large.' }, 413),
       }),
       async (context) => {
@@ -302,7 +305,7 @@ export function createApp(config: AppConfig) {
           return context.json({ error: 'Request body must be valid JSON.' }, 400);
         }
 
-        const request = validate(body);
+        const request = validate(body, config.commentBytes);
         if (typeof request === 'string') return context.json({ error: request }, 400);
 
         let user: User | null = null;
@@ -328,7 +331,6 @@ export function createApp(config: AppConfig) {
           const text = await generateText(
             ai,
             buildPrompt(request),
-            request.languageName,
             format,
             context.req.raw.signal,
           );
@@ -336,7 +338,7 @@ export function createApp(config: AppConfig) {
             [resultKey]: text,
             commentCount: request.totalComments,
             usedComments: request.comments.length,
-            model: config.geminiModel,
+            model: config.aiModel,
             account,
           });
         } catch (error) {

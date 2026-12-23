@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
-import { readConfig } from './config.js';
+import { missingKeyMessage, readConfig } from './config.js';
 import { loadLocalEnv } from './env.js';
 
 loadLocalEnv();
@@ -14,9 +14,11 @@ serve(
     hostname: '0.0.0.0',
   },
   (info) => {
-    console.log(`Summary API listening on http://localhost:${info.port}`);
-    if (!config.geminiApiKey) {
-      console.warn('GEMINI_API_KEY is missing. POST /summarize will return 503.');
+    console.log(
+      `Summary API listening on http://localhost:${info.port}, using ${config.aiModel}`,
+    );
+    if (!config.aiApiKey) {
+      console.warn(`${missingKeyMessage(config)} POST /summarize will return 503.`);
     }
     if (Boolean(config.pocketBaseUrl) !== Boolean(config.pocketBaseToken)) {
       console.warn('Accounts are off: POCKETBASE_URL and POCKETBASE_TOKEN are both needed.');

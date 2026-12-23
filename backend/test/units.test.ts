@@ -5,7 +5,6 @@ import { AiGate } from '../src/ai-gate.js';
 import { clientKey, resolveClientIp } from '../src/client-ip.js';
 import {
   COMMENT_OVERHEAD_BYTES,
-  MAX_COMMENT_BYTES_TOTAL,
   MAX_COMMENT_CHARACTERS,
   limitComments,
   trimComment,
@@ -53,9 +52,9 @@ describe('comment budget', () => {
         text: word.repeat(30),
         isReply: false,
       }));
-      const kept = limitComments(comments);
+      const kept = limitComments(comments, 120_000);
       assert.ok(kept.length > 100 && kept.length < comments.length, word);
-      assert.ok(size(kept) <= MAX_COMMENT_BYTES_TOTAL, word);
+      assert.ok(size(kept) <= 120_000, word);
     }
   });
 
@@ -64,7 +63,7 @@ describe('comment budget', () => {
       { text: 'First', isReply: false },
       { text: 'Second', isReply: true },
     ];
-    assert.deepEqual(limitComments(comments), comments);
+    assert.deepEqual(limitComments(comments, 120_000), comments);
   });
 
   it('shortens one very long comment without breaking an emoji', () => {
@@ -100,6 +99,28 @@ describe('config', () => {
     assert.equal(config.dailyAiCallLimit, 500);
     assert.equal(config.aiMaxConcurrent, 4);
     assert.equal(config.aiRequestGapMs, 0);
+  });
+
+  it('finds the service and its key from the name of the model', () => {
+    const keys = { GEMINI_API_KEY: 'google', OPENROUTER_API_KEY: 'router' };
+    const pick = (env: NodeJS.ProcessEnv) => {
+      const { aiProvider, aiModel, aiApiKey } = readConfig({ ...keys, ...env });
+      return [aiProvider, aiModel, aiApiKey];
+    };
+    assert.deepEqual(pick({}), ['gemini', 'gemini-3.5-flash-lite', 'google']);
+    assert.deepEqual(pick({ GEMINI_MODEL: 'gemini-x' }), ['gemini', 'gemini-x', 'google']);
+    assert.deepEqual(pick({ GEMINI_MODEL: 'gemini-x', AI_MODEL: 'openai/gpt-6-luna' }), [
+      'openrouter',
+      'openai/gpt-6-luna',
+      'router',
+    ]);
+    assert.deepEqual(pick({ AI_MODEL: '../../x y' }), ['gemini', 'gemini-3.5-flash-lite', 'google']);
+  });
+
+  it('keeps the size of a request within what the server can hold', () => {
+    assert.equal(readConfig({}).commentBytes, 120_000);
+    assert.equal(readConfig({ AI_COMMENT_BYTES: '700000' }).commentBytes, 700_000);
+    assert.equal(readConfig({ AI_COMMENT_BYTES: '9000000' }).commentBytes, 1_000_000);
   });
 });
 

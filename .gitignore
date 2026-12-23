@@ -15,6 +15,7 @@ stats-*.json
 web-ext.config.ts
 .wrangler
 backend/dist
+.compare
 
 # Local environment files and secrets
 .env

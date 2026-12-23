@@ -23,23 +23,39 @@ const refuse =
     response.end(body);
   };
 
-// Stands in for Gemini. Uses queued replies first, then always "Fine."
+const routerAnswer =
+  (content: string | null, extra: object = {}): Reply =>
+  (response) => {
+    response.setHeader('Content-Type', 'application/json');
+    response.end(
+      JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content } }], ...extra }),
+    );
+  };
+
+// Stands in for the AI services. Uses queued replies first, then always "Fine."
 const prompts: string[] = [];
+const routerCalls: Array<{ key?: string; body: Record<string, any> }> = [];
 let replies: Reply[] = [];
-const gemini = createServer(async (request, response) => {
-  let body = '';
-  for await (const chunk of request) body += chunk;
-  prompts.push(JSON.parse(body).contents[0].parts[0].text);
+const aiServer = createServer(async (request, response) => {
+  let raw = '';
+  for await (const chunk of request) raw += chunk;
+  const body = JSON.parse(raw);
+  if (request.url === '/chat/completions') {
+    routerCalls.push({ key: request.headers.authorization, body });
+    await (replies.shift() ?? routerAnswer('Fine.'))(response, request);
+    return;
+  }
+  prompts.push(body.contents[0].parts.map((part: { text: string }) => part.text).join('\n\n'));
   await (replies.shift() ?? answer('Fine.'))(response, request);
 });
 
 const servers: ServerType[] = [];
 
 async function start(overrides: Partial<AppConfig> = {}): Promise<string> {
-  const { port } = gemini.address() as AddressInfo;
+  const { port } = aiServer.address() as AddressInfo;
   const app = createApp({
     ...readConfig({ GEMINI_API_KEY: 'test' }),
-    geminiApiBase: `http://127.0.0.1:${port}/models`,
+    aiApiBase: `http://127.0.0.1:${port}`,
     aiRequestGapMs: 0,
     rateLimitPerMinute: 1_000,
     ...overrides,
@@ -62,15 +78,16 @@ function post(url: string, body: unknown, headers: Record<string, string> = {}, 
 }
 
 before(async () => {
-  gemini.listen(0, '127.0.0.1');
-  await once(gemini, 'listening');
+  aiServer.listen(0, '127.0.0.1');
+  await once(aiServer, 'listening');
 });
 afterEach(() => {
   for (const server of servers.splice(0)) server.close();
   prompts.length = 0;
+  routerCalls.length = 0;
   replies = [];
 });
-after(() => gemini.close());
+after(() => aiServer.close());
 
 describe('API', () => {
   it('answers a summary and a question', async () => {
@@ -112,6 +129,30 @@ describe('API', () => {
     assert.ok(body.usedComments > 500 && body.usedComments < 1_000);
     assert.equal(prompts.length, 1);
     assert.ok(Buffer.byteLength(prompts[0]!) < 125_000);
+  });
+
+  it('says how much it accepts, and then takes that much', async () => {
+    const url = await start({ commentBytes: 600_000 });
+    const info = (await (await fetch(url)).json()) as { commentBytes: number };
+    assert.equal(info.commentBytes, 600_000);
+    const comments = Array.from({ length: 4_000 }, (_, index) => ({ text: `${index} ${'word "'.repeat(20)}` }));
+    const response = await post(`${url}/summarize`, { ...thread, comments });
+    assert.equal(response.status, 200);
+    assert.equal(((await response.json()) as { usedComments: number }).usedComments, 4_000);
+  });
+
+  it('puts the comments first and the same for every request, so they are cheap to reread', async () => {
+    const url = await start();
+    await post(`${url}/summarize`, thread);
+    await post(`${url}/chat`, { ...thread, question: 'One?', history: [] });
+    await post(`${url}/chat`, {
+      ...thread,
+      question: 'Two?',
+      history: [{ role: 'user', text: 'One?' }],
+    });
+    const end = prompts[0]!.indexOf('</comments>');
+    assert.ok(end > 0);
+    for (const prompt of prompts) assert.equal(prompt.slice(0, end), prompts[0]!.slice(0, end));
   });
 
   it('refuses a huge body', async () => {
@@ -160,14 +201,14 @@ describe('API', () => {
     assert.equal((await from('203.0.113.2')).status, 200);
   });
 
-  it('retries a short Gemini rate limit once', async () => {
+  it('retries a short rate limit once', async () => {
     const url = await start();
     replies = [refuse(429, '{"error":{"details":[{"retryDelay":"0.05s"}]}}')];
     assert.equal((await post(`${url}/summarize`, thread)).status, 200);
     assert.equal(prompts.length, 2);
   });
 
-  it('answers at once when Gemini asks for a long wait, and refunds the client', async () => {
+  it('answers at once when the AI asks for a long wait, and refunds the client', async () => {
     const url = await start({ dailyLimitPerClient: 1 });
     replies = [refuse(429, '{"error":{"details":[{"retryDelay":"45s"}]}}')];
     const begin = Date.now();
@@ -181,13 +222,13 @@ describe('API', () => {
     assert.equal(prompts.length, 1);
   });
 
-  it('reports a slow Gemini as a timeout', async () => {
-    const url = await start({ geminiTimeoutMs: 50 });
+  it('reports a slow AI as a timeout', async () => {
+    const url = await start({ aiTimeoutMs: 50 });
     replies = [async (response) => void (await sleep(200), response.end('{}'))];
     assert.equal((await post(`${url}/summarize`, thread)).status, 504);
   });
 
-  it('cancels the Gemini call when the user leaves', async () => {
+  it('cancels the AI call when the user leaves', async () => {
     const url = await start({ aiMaxConcurrent: 1 });
     let hungUp = false;
     let reached = () => {};
@@ -206,5 +247,73 @@ describe('API', () => {
     // The single slot is free again, so this one gets through.
     assert.equal((await post(`${url}/summarize`, thread)).status, 200);
     assert.equal(hungUp, true);
+  });
+});
+
+describe('OpenRouter', () => {
+  const router = {
+    ...readConfig({ AI_MODEL: 'openai/gpt-6-luna', OPENROUTER_API_KEY: 'router' }),
+    aiRequestGapMs: 0,
+    rateLimitPerMinute: 1_000,
+  };
+  const startRouter = (overrides: Partial<AppConfig> = {}) => {
+    const { port } = aiServer.address() as AddressInfo;
+    return start({ ...router, aiApiBase: `http://127.0.0.1:${port}`, ...overrides });
+  };
+
+  it('asks for no thinking, no data collection and a price limit', async () => {
+    const url = await startRouter();
+    const response = await post(`${url}/summarize`, thread);
+    assert.equal(response.status, 200);
+    const reply = (await response.json()) as { summary: string; model: string };
+    assert.equal(reply.summary, 'Fine.');
+    assert.equal(reply.model, 'openai/gpt-6-luna');
+
+    const { key, body } = routerCalls[0]!;
+    assert.equal(key, 'Bearer router');
+    assert.equal(body.model, 'openai/gpt-6-luna');
+    assert.equal(body.reasoning.effort, 'none');
+    assert.deepEqual(body.provider, {
+      data_collection: 'deny',
+      max_price: { prompt: 0.3, completion: 2.5 },
+    });
+    assert.match(body.messages[1].content, /Nice/);
+
+    await post(`${url}/chat`, { ...thread, question: 'One?', history: [] });
+    assert.equal(routerCalls[1]!.body.session_id, body.session_id);
+    await post(`${url}/summarize`, { ...thread, comments: [{ text: 'Other' }] });
+    assert.notEqual(routerCalls[2]!.body.session_id, body.session_id);
+  });
+
+  it('counts the price OpenRouter reports against the monthly budget', async () => {
+    const url = await startRouter({ monthlyAiBudgetUsd: 0.02 });
+    replies = [routerAnswer('Fine.', { usage: { cost: 0.019 } })];
+    assert.equal((await post(`${url}/summarize`, thread)).status, 200);
+    assert.equal((await post(`${url}/summarize`, thread)).status, 503);
+    assert.equal(routerCalls.length, 1);
+  });
+
+  it('retries when a company is down, also if the error comes inside a normal answer', async () => {
+    const url = await startRouter();
+    const brief = { 'Retry-After': '0.05' };
+    replies = [
+      (response) => void response.writeHead(503, brief).end('{"error":{"message":"No provider"}}'),
+      routerAnswer('Fine.'),
+      (response) =>
+        void response.writeHead(200, brief).end('{"error":{"code":502,"message":"Provider down"}}'),
+    ];
+    assert.equal((await post(`${url}/summarize`, thread)).status, 200);
+    assert.equal((await post(`${url}/summarize`, thread)).status, 200);
+    assert.equal(routerCalls.length, 4);
+  });
+
+  it('does not tell people about our key or balance', async () => {
+    const url = await startRouter();
+    for (const status of [401, 402, 403]) {
+      replies = [refuse(status, '{"error":{"message":"Secret account detail"}}')];
+      const response = await post(`${url}/summarize`, thread);
+      assert.equal(response.status, 502);
+      assert.doesNotMatch(await response.text(), /Secret/);
+    }
   });
 });

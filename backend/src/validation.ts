@@ -1,8 +1,8 @@
 import { limitComments } from './comment-budget.js';
 import type { ChatRequest, ChatTurn, IncomingComment, SummaryRequest } from './types.js';
 
-// More comments than the byte budget can hold, so a real request never hits it.
-const MAX_COMMENTS = 10_000;
+// More comments than the largest byte budget can hold, so a real request never hits it.
+const MAX_COMMENTS = 60_000;
 const MAX_TOTAL_COMMENTS = 100_000_000;
 const MAX_QUESTION_CHARACTERS = 800;
 const MAX_HISTORY_TURNS = 12;
@@ -31,7 +31,10 @@ function readReplyLanguage(value: unknown): { code: string; name: string } | str
 }
 
 /** Returns the request with its comments cut to the budget, or what is wrong with it. */
-export function validateSummaryRequest(value: unknown): SummaryRequest | string {
+export function validateSummaryRequest(
+  value: unknown,
+  commentBytes: number,
+): SummaryRequest | string {
   if (!value || typeof value !== 'object') {
     return 'The request body must be an object.';
   }
@@ -78,15 +81,15 @@ export function validateSummaryRequest(value: unknown): SummaryRequest | string 
   return {
     videoId: candidate.videoId,
     videoTitle: candidate.videoTitle.trim(),
-    comments: limitComments(received),
+    comments: limitComments(received, commentBytes),
     totalComments,
     language: language.code,
     languageName: language.name,
   };
 }
 
-export function validateChatRequest(value: unknown): ChatRequest | string {
-  const base = validateSummaryRequest(value);
+export function validateChatRequest(value: unknown, commentBytes: number): ChatRequest | string {
+  const base = validateSummaryRequest(value, commentBytes);
   if (typeof base === 'string') return base;
 
   const { question, history: turns } = value as { question?: unknown; history?: unknown };

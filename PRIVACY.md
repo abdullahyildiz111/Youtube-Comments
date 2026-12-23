@@ -34,8 +34,10 @@ part of that data.
 - For chat, the question and recent conversation turns
 
 The extension sends this data to the summary API you host (Coolify on a Hetzner
-VPS by default). That API forwards the text to the Google Gemini API. Request
-bodies are not stored. The client IP is used only for limiting requests. It is held
+VPS by default). That API forwards the text to the AI service it is set up with:
+the Google Gemini API by default, or OpenRouter, which passes it to the company
+that runs the chosen model. With OpenRouter, only companies that do not store the
+text or train on it are used. Request bodies are not stored by the summary API. The client IP is used only for limiting requests. It is held
 in memory for up to a day and never written to disk.
 
 Gemini free-tier requests may be used by Google to improve its products. Review
@@ -61,5 +63,5 @@ generation timestamps are stored in browser-local extension storage for up to
 
 ## Secrets
 
-The Gemini API key is stored only as a Coolify / server environment variable.
-It is never included in extension source code, builds, or network responses.
+The AI service keys are stored only as Coolify / server environment variables.
+They are never included in extension source code, builds, or network responses.

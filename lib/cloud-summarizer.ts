@@ -5,10 +5,10 @@ import {
   type AccountStatus,
 } from '@/lib/account';
 import { SummaryBackendNotConfiguredError, getBackendUrl } from '@/lib/backend';
-import { selectCommentsForModel } from '@/lib/comment-budget';
+import { DEFAULT_COMMENT_BYTES, selectCommentsForModel } from '@/lib/comment-budget';
 import type { YouTubeComment } from '@/lib/comments';
 
-// The backend waits at most 20 seconds for a slot and 60 for Gemini, and may
+// The backend waits at most 20 seconds for a slot and 60 for the AI, and may
 // repeat that once.
 const REQUEST_TIMEOUT_MS = 180_000;
 
@@ -120,6 +120,18 @@ async function updateAccount(token: string, payload: AccountApiResponse): Promis
   else if (payload.account) await saveAccountStatus(token, payload.account);
 }
 
+/** How much comment text the backend accepts now, in bytes. */
+export async function fetchCommentLimit(): Promise<number> {
+  try {
+    const response = await fetch(getBackendUrl('/'), { signal: AbortSignal.timeout(5_000) });
+    const { commentBytes } = (await response.json()) as { commentBytes?: unknown };
+    if (typeof commentBytes === 'number' && commentBytes > 0) return commentBytes;
+  } catch {
+    // If the backend is down, the request itself says so.
+  }
+  return DEFAULT_COMMENT_BYTES;
+}
+
 export async function performSummaryFetch(
   comments: Array<{ text: string; isReply: boolean }>,
   videoId: string,
@@ -179,7 +191,7 @@ export async function performSummaryFetch(
       text: payload.summary.trim(),
       commentCount: payload.commentCount,
       usedComments: payload.usedComments,
-      model: payload.model || 'Gemini Flash-Lite',
+      model: payload.model || 'AI',
     };
   } finally {
     globalThis.clearTimeout(timeout);
@@ -197,7 +209,6 @@ export async function uploadCommentsForModel(options: {
   yieldBetween?: () => Promise<void>;
 }): Promise<CloudSummary | CloudChatAnswer> {
   const uploadId = crypto.randomUUID();
-  const selected = selectCommentsForModel(options.comments);
   const fail = (response: { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined, fallback: string): never => {
     if (response?.errorName === 'SummaryBackendNotConfiguredError') {
       throw new SummaryBackendNotConfiguredError();
@@ -221,9 +232,23 @@ export async function uploadCommentsForModel(options: {
     language: options.language,
     question: options.question,
     history: options.history,
-    totalComments: options.comments.length,
-  })) as { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined;
+    // A comment that is only a picture has nothing to read, so it does not count.
+    totalComments: options.comments.filter(({ text }) => text.trim()).length,
+  })) as
+    | {
+        ok?: boolean;
+        commentBytes?: number;
+        errorMessage?: string;
+        errorName?: string;
+        status?: number;
+      }
+    | undefined;
   if (!begin?.ok) fail(begin, 'The summary backend could not be reached.');
+
+  const selected = selectCommentsForModel(
+    options.comments,
+    begin?.commentBytes ?? DEFAULT_COMMENT_BYTES,
+  );
 
   for (let index = 0; index < selected.length; index += 400) {
     const comments = selected.slice(index, index + 400);
@@ -381,7 +406,7 @@ export async function performChatFetch(
     return {
       text: payload.answer.trim(),
       commentCount: payload.commentCount,
-      model: payload.model || 'Gemini Flash-Lite',
+      model: payload.model || 'AI',
     };
   } finally {
     globalThis.clearTimeout(timeout);

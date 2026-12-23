@@ -7,6 +7,11 @@ export interface SavedSummary {
   commentCount: number;
   /** Comments the model read. Less than commentCount on a sampled thread. */
   usedComments?: number;
+  /**
+   * Comments loaded at the time, hidden ones included. More than commentCount
+   * when Show spam is off, so this is the one to compare with a later load.
+   */
+  loadedComments?: number;
   generatedAt: string;
   model?: string;
   language?: string;
@@ -27,6 +32,10 @@ export function findCachedSummary(
   return Object.values(cache).find(
     (entry) => entry.videoId === videoId && entry.language === language,
   );
+}
+
+export function loadedCommentsAt(summary: SavedSummary): number {
+  return summary.loadedComments ?? summary.commentCount;
 }
 
 export async function readSummaryCache(): Promise<Record<string, SavedSummary>> {

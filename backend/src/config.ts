@@ -1,10 +1,21 @@
+import type { providers } from './providers.js';
+
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+// The extension asks for this number, so it can change without a new release.
+const DEFAULT_COMMENT_BYTES = 120_000;
+const MAX_COMMENT_BYTES = 1_000_000;
 
 export interface AppConfig {
-  geminiApiKey: string;
-  geminiModel: string;
-  geminiApiBase: string;
-  geminiTimeoutMs: number;
+  /** Follows from the model: OpenRouter's names are like "company/model", Google's have no slash. */
+  aiProvider: keyof typeof providers;
+  aiModel: string;
+  aiApiKey: string;
+  aiApiBase: string;
+  aiTimeoutMs: number;
+  /** How long the model may think first: none, minimal, low... Not every model takes every value. */
+  aiEffort: string;
+  /** Comment text one request may carry, in bytes. This is what makes its price predictable. */
+  commentBytes: number;
   extensionApiToken: string;
   /** Where accounts are kept. Without it there are no accounts, only limits per IP. */
   pocketBaseUrl: string;
@@ -14,18 +25,21 @@ export interface AppConfig {
   rateLimitPerMinute: number;
   /** Summaries and questions one client may run per UTC day. */
   dailyLimitPerClient: number;
-  /** Gemini calls the whole service may make per UTC day. */
+  /** AI calls the whole service may make per UTC day. */
   dailyAiCallLimit: number;
-  /** What Gemini may cost per calendar month, in US dollars. This is the spending cap. */
+  /** What the AI may cost per calendar month, in US dollars. This is the spending cap. */
   monthlyAiBudgetUsd: number;
-  /** Gemini prices in US dollars per million tokens. Change them with the model. */
+  /**
+   * US dollars per million tokens. What Gemini costs, so change them with the
+   * Gemini model. With OpenRouter, the most it may cost.
+   */
   aiInputPrice: number;
   aiOutputPrice: number;
   /** Proxies in front of this server that append to X-Forwarded-For. */
   trustedProxyHops: number;
-  /** Gemini calls allowed to run at the same time. */
+  /** AI calls allowed to run at the same time. */
   aiMaxConcurrent: number;
-  /** Pause between starting two Gemini calls. The free tier needs one, paid does not. */
+  /** Pause between starting two AI calls. Gemini's free tier needs one, paid use does not. */
   aiRequestGapMs: number;
   /** Requests allowed to wait for a free slot before the rest are turned away. */
   aiMaxQueue: number;
@@ -46,13 +60,23 @@ function amount(value: string | undefined, fallback: number): number {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
-  const model = env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const wanted = env.AI_MODEL?.trim() || env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const model = /^(?:[\w.-]+\/)?[\w.:-]+$/.test(wanted) ? wanted : DEFAULT_MODEL;
+  const viaOpenRouter = model.includes('/');
 
   return {
-    geminiApiKey: env.GEMINI_API_KEY?.trim() ?? '',
-    geminiModel: /^[a-zA-Z0-9._-]+$/.test(model) ? model : DEFAULT_MODEL,
-    geminiApiBase: 'https://generativelanguage.googleapis.com/v1beta/models',
-    geminiTimeoutMs: 60_000,
+    aiProvider: viaOpenRouter ? 'openrouter' : 'gemini',
+    aiModel: model,
+    aiApiKey: (viaOpenRouter ? env.OPENROUTER_API_KEY : env.GEMINI_API_KEY)?.trim() ?? '',
+    aiApiBase: viaOpenRouter
+      ? 'https://openrouter.ai/api/v1'
+      : 'https://generativelanguage.googleapis.com/v1beta',
+    aiTimeoutMs: 60_000,
+    aiEffort: env.AI_EFFORT?.trim().toLowerCase() || (viaOpenRouter ? 'none' : 'minimal'),
+    commentBytes: Math.min(
+      wholeNumber(env.AI_COMMENT_BYTES, DEFAULT_COMMENT_BYTES, 1_000),
+      MAX_COMMENT_BYTES,
+    ),
     extensionApiToken: env.EXTENSION_API_TOKEN?.trim() ?? '',
     pocketBaseUrl: (env.POCKETBASE_URL?.trim() ?? '').replace(/\/+$/, ''),
     pocketBaseToken: env.POCKETBASE_TOKEN?.trim() ?? '',
@@ -68,4 +92,9 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     aiMaxQueue: 20,
     aiMaxWaitMs: 20_000,
   };
+}
+
+export function missingKeyMessage(config: AppConfig): string {
+  const name = config.aiProvider === 'openrouter' ? 'OPENROUTER_API_KEY' : 'GEMINI_API_KEY';
+  return `${name} is missing, and ${config.aiModel} needs it.`;
 }

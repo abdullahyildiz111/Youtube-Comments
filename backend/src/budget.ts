@@ -3,10 +3,6 @@ import { AiError } from './errors.js';
 import { monthKey } from './plans.js';
 import type { PocketBase } from './pocketbase.js';
 
-// More than a full-size request costs (about 11,000), so calls already running
-// cannot carry the month past its limit.
-export const RESERVED_MICRO_USD = 20_000;
-
 export interface SpendStore {
   load(month: string): Promise<number>;
   save(month: string, microUsd: number): Promise<void>;
@@ -27,19 +23,20 @@ export class MonthlyBudget {
   ) {}
 
   /**
-   * Sets money aside for one call. Pass what the call cost to the function it
+   * Sets aside the most a call should cost, so calls already running cannot
+   * carry the month past its limit. Pass what it did cost to the function this
    * returns, or nothing if that is unknown, which counts the whole reservation.
    */
-  async reserve(): Promise<(microUsd?: number) => void> {
+  async reserve(ceiling: number): Promise<(microUsd?: number) => void> {
     await this.openMonth();
-    if (this.spent + this.reserved + RESERVED_MICRO_USD > this.limitMicroUsd) {
+    if (this.spent + this.reserved + ceiling > this.limitMicroUsd) {
       console.error('MONTHLY_AI_BUDGET_USD reached. No more AI calls until next month.');
       throw new AiError('MONTHLY_BUDGET');
     }
-    this.reserved += RESERVED_MICRO_USD;
+    this.reserved += ceiling;
 
-    return (microUsd = RESERVED_MICRO_USD) => {
-      this.reserved -= RESERVED_MICRO_USD;
+    return (microUsd = ceiling) => {
+      this.reserved -= ceiling;
       if (microUsd <= 0) return;
       this.spent += Math.ceil(microUsd);
       this.save();

@@ -52,6 +52,7 @@ import {
   SUMMARY_CACHE_KEY,
   readSummaryCache,
   findCachedSummary,
+  loadedCommentsAt,
   type SavedSummary,
 } from '@/lib/summary-cache';
 import {
@@ -67,6 +68,7 @@ import {
   UiTextProvider,
   useUiText,
   uiText,
+  type UiCopy,
 } from '@/lib/ui-text';
 import { AccountMenu } from './AccountMenu';
 import { ChatPanel } from './ChatPanel';
@@ -323,12 +325,12 @@ function capturedCount(snapshot: CommentsSnapshot): number {
   return snapshot.capturedCount ?? snapshot.comments.length;
 }
 
-// "5,000", or "812 / 5,000" when the thread was too large to send whole.
-function summaryCommentCount(summary: SavedSummary, language: string): string {
+// Says so when the thread was too large to send whole.
+function summaryBasis(summary: SavedSummary, copy: UiCopy, language: string): string {
   const total = summary.commentCount.toLocaleString(language);
   return typeof summary.usedComments === 'number' && summary.usedComments < summary.commentCount
-    ? `${summary.usedComments.toLocaleString(language)} / ${total}`
-    : total;
+    ? fill(copy.basedOnTop, { used: summary.usedComments.toLocaleString(language), total })
+    : fill(copy.basedOn, { count: total });
 }
 
 function listedThreadCount(
@@ -1003,6 +1005,8 @@ function App() {
   const summaryRunId = useRef(0);
   const summaryInFlightRef = useRef(false);
   const summaryStartedAt = useRef(0);
+  // The run that is loading the thread before its summary, or 0.
+  const loadingRunId = useRef(0);
   const autoSummaryKick = useRef('');
   const loadingMoreRef = useRef(false);
   const visibleCountRef = useRef(COMMENTS_PAGE_SIZE);
@@ -1273,10 +1277,18 @@ function App() {
       const count = snapshot.loadAllCount ?? capturedCount(snapshot);
       const message = fill(copy.loadingCount, { count });
       if (summaryState.message !== message || summaryState.phase !== 'loading-all') {
-        setSummaryState({ kind: 'working', message, phase: 'loading-all' });
+        setSummaryState({
+          kind: 'working',
+          message,
+          phase: 'loading-all',
+          previous: summaryState.previous,
+        });
       }
       return;
     }
+
+    // This popup started the load and goes on to the summary by itself.
+    if (loadingRunId.current !== 0 && loadingRunId.current === summaryRunId.current) return;
 
     if (snapshot.autoError) {
       const message = localizeMessage(snapshot.autoError, copy);
@@ -1450,23 +1462,29 @@ function App() {
       });
   };
 
+  // The page starts with only the first comments YouTube put on it, so the
+  // thread is loaded first. Otherwise a summary would cover about 20 of them.
   const summarizeAllComments = () => {
-    if (state.kind !== 'ready') return;
+    if (state.kind !== 'ready' || summaryState.kind === 'working') return;
 
     const { snapshot } = state;
     const videoId = snapshot.videoId;
     if (!videoId) return;
 
-    if (capturedCount(snapshot) > 0) {
+    if (snapshot.fetchedAll && capturedCount(snapshot) > 0) {
       summarizeCapturedComments();
       return;
     }
 
+    const previous = summaryState.kind === 'success' ? summaryState.value : undefined;
     const runId = ++summaryRunId.current;
+    loadingRunId.current = runId;
+    summaryStartedAt.current = 0;
     setSummaryState({
       kind: 'working',
       message: copy.loadingFromYouTube,
       phase: 'loading-all',
+      previous,
     });
 
     void loadAllComments()
@@ -1501,7 +1519,7 @@ function App() {
           return;
         }
 
-        summarizeFromPage(runId, response.count);
+        summarizeFromPage(runId, response.count, previous);
       })
       .catch(() => {
         if (summaryRunId.current === runId) {
@@ -1510,6 +1528,9 @@ function App() {
             message: copy.refreshThenSummarize,
           });
         }
+      })
+      .finally(() => {
+        if (loadingRunId.current === runId) loadingRunId.current = 0;
       });
   };
 
@@ -1675,6 +1696,15 @@ function App() {
     setChatError(null);
 
     try {
+      if (!state.snapshot.fetchedAll) {
+        const loaded = await loadAllComments();
+        if (activeVideoIdRef.current !== videoId) return;
+        if (!loaded?.ok) {
+          setChatError(localizeMessage(loaded?.error ?? copy.couldNotLoadThread, copy));
+          return;
+        }
+      }
+
       const response = (await browser.tabs.sendMessage(state.tabId, {
         type: COMMENT_MESSAGES.chatAboutComments,
         question,
@@ -2105,12 +2135,14 @@ function App() {
                       <div>
                         <strong>{summaryState.message}</strong>
                         <span>
-                          {isLoadingAll ||
-                          (state.kind === 'ready' &&
-                            (state.snapshot.autoPhase === 'fetching' ||
-                              state.snapshot.autoPhase === 'summarizing'))
-                            ? copy.runsInTab
-                            : copy.takesSeconds}
+                          {summaryState.phase === 'loading-all'
+                            ? copy.keepPopupOpen
+                            : isLoadingAll ||
+                                (state.kind === 'ready' &&
+                                  (state.snapshot.autoPhase === 'fetching' ||
+                                    state.snapshot.autoPhase === 'summarizing'))
+                              ? copy.runsInTab
+                              : copy.takesSeconds}
                         </span>
                       </div>
                     </div>
@@ -2154,9 +2186,7 @@ function App() {
                             ? summaryState.kind === 'working'
                               ? summaryState.message
                               : ''
-                            : fill(copy.basedOn, {
-                                count: summaryCommentCount(shownSummary, replyLanguage),
-                              })}
+                            : summaryBasis(shownSummary, copy, replyLanguage)}
                           {!summaryUpdating &&
                             shownSummary.language &&
                             ` • ${languageName(shownSummary.language, replyLanguage)}`}
@@ -2164,7 +2194,8 @@ function App() {
                             shownSummary.model &&
                             ` • ${shownSummary.model}`}
                           {!summaryUpdating &&
-                            shownSummary.commentCount !== capturedCount(state.snapshot) &&
+                            state.snapshot.fetchedAll &&
+                            capturedCount(state.snapshot) > loadedCommentsAt(shownSummary) &&
                             ` • ${copy.newComments}`}
                           {!summaryUpdating &&
                             state.snapshot.truncated &&
@@ -2174,7 +2205,7 @@ function App() {
                         </span>
                         <button
                           className="text-button"
-                          onClick={summarizeCapturedComments}
+                          onClick={summarizeAllComments}
                           disabled={isBusy || signedOut || capturedCount(state.snapshot) === 0}
                           title={copy.updateTitle}
                         >

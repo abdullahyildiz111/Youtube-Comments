@@ -68,6 +68,7 @@ import {
   readSummaryCache,
   saveSummary,
   findCachedSummary,
+  loadedCommentsAt,
 } from '@/lib/summary-cache';
 
 const COMMENT_RENDERER_SELECTOR = [
@@ -1259,6 +1260,7 @@ export default defineContentScript({
       text: string;
       commentCount: number;
       usedComments?: number;
+      loadedComments?: number;
       generatedAt: string;
       model?: string;
     }) => {
@@ -1286,6 +1288,7 @@ export default defineContentScript({
         : await getReplyLanguage();
 
       try {
+        const loadedComments = comments.size;
         const result = (await uploadCommentsForModel({
           kind: 'summary',
           videoId: activeVideoId,
@@ -1299,6 +1302,7 @@ export default defineContentScript({
           text: result.text,
           commentCount: result.commentCount,
           usedComments: result.usedComments,
+          loadedComments,
           generatedAt: new Date().toISOString(),
           model: result.model,
           language: replyLanguage,
@@ -1394,7 +1398,7 @@ export default defineContentScript({
         return;
       }
 
-      if (cached && cached.commentCount === comments.size) {
+      if (cached && loadedCommentsAt(cached) === comments.size) {
         publishSummary(cached);
         setAutoPhase('idle');
         return;
@@ -1825,8 +1829,11 @@ export default defineContentScript({
       hiddenAt = Date.now() - HIDDEN_REFETCH_MS;
       wakeCollector();
     });
-    ctx.addEventListener(window, 'pageshow', () => {
-      hiddenAt = Date.now() - HIDDEN_REFETCH_MS;
+    ctx.addEventListener(window, 'pageshow', (event) => {
+      // Also fires when a page first finishes loading. Only a page restored
+      // from the back/forward cache can have a dead load to drop. Doing it on
+      // the first load cancelled one the user had just started.
+      if (event.persisted) hiddenAt = Date.now() - HIDDEN_REFETCH_MS;
       wakeCollector();
     });
     ctx.addEventListener(window, 'focus', () => {

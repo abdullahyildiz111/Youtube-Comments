@@ -64,7 +64,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   async function startApi(overrides: Partial<AppConfig> = {}): Promise<string> {
     const app = createApp({
       ...readConfig({ GEMINI_API_KEY: 'test' }),
-      geminiApiBase: geminiUrl,
+      aiApiBase: geminiUrl,
       aiRequestGapMs: 0,
       rateLimitPerMinute: 1_000,
       pocketBaseUrl,
@@ -315,7 +315,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     // 10,000 tokens in at $0.30 and 400 out at $2.50 per million.
     assert.equal((await spend()) - before, 4_000);
 
-    const nearlySpent = await startApi({ monthlyAiBudgetUsd: (before + 4_000 + 10_000) / 1_000_000 });
+    const nearlySpent = await startApi({ monthlyAiBudgetUsd: (before + 4_000 + 3_000) / 1_000_000 });
     const reply = await summarize(nearlySpent, token);
     assert.equal(reply.status, 503);
     assert.match(reply.body.error!, /limit for this month/);

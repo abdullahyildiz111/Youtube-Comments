@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { MonthlyBudget, RESERVED_MICRO_USD, type SpendStore } from '../src/budget.js';
+import { MonthlyBudget, type SpendStore } from '../src/budget.js';
 import { AiError } from '../src/errors.js';
 import { isAllowed, monthKey, nextMonth } from '../src/plans.js';
 
@@ -29,21 +29,22 @@ describe('plans', () => {
 
 describe('monthly budget', () => {
   it('stops before the limit is passed, counting calls still running', async () => {
-    const budget = new MonthlyBudget(RESERVED_MICRO_USD * 2);
-    const first = await budget.reserve();
-    await budget.reserve();
-    await assert.rejects(budget.reserve(), overBudget);
+    const budget = new MonthlyBudget(30_000);
+    const first = await budget.reserve(10_000);
+    await budget.reserve(20_000);
+    await assert.rejects(budget.reserve(1), overBudget);
 
     // The first call turned out to be cheap, but not free.
     first(1);
-    await assert.rejects(budget.reserve(), overBudget);
+    await assert.rejects(budget.reserve(10_000), overBudget);
+    await budget.reserve(9_999);
   });
 
   it('charges nothing for a refused call and the full reservation for an unknown one', async () => {
-    const budget = new MonthlyBudget(RESERVED_MICRO_USD);
-    (await budget.reserve())(0);
-    (await budget.reserve())();
-    await assert.rejects(budget.reserve(), overBudget);
+    const budget = new MonthlyBudget(10_000);
+    (await budget.reserve(10_000))(0);
+    (await budget.reserve(10_000))();
+    await assert.rejects(budget.reserve(1), overBudget);
   });
 
   it('continues from the saved amount, and saves the newest total', async () => {
@@ -55,18 +56,18 @@ describe('monthly budget', () => {
       },
     };
     const budget = new MonthlyBudget(1_000_000, store);
-    const calls = await Promise.all([budget.reserve(), budget.reserve()]);
+    const calls = await Promise.all([budget.reserve(10_000), budget.reserve(10_000)]);
     for (const settle of calls) settle(250.2);
     await sleep(10);
     assert.equal(saved.at(-1), 1_502);
   });
 
   it('allows nothing when the budget is zero or the store cannot be read', async () => {
-    await assert.rejects(new MonthlyBudget(0).reserve(), overBudget);
+    await assert.rejects(new MonthlyBudget(0).reserve(1), overBudget);
     const store: SpendStore = {
       load: () => Promise.reject(new Error('down')),
       save: async () => undefined,
     };
-    await assert.rejects(new MonthlyBudget(1_000_000, store).reserve(), /down/);
+    await assert.rejects(new MonthlyBudget(1_000_000, store).reserve(1), /down/);
   });
 });

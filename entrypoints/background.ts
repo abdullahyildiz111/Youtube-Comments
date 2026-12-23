@@ -8,6 +8,7 @@ import {
   CHAT_MESSAGE,
   SUMMARIZE_MESSAGE,
   SUMMARY_UPLOAD_MESSAGE,
+  fetchCommentLimit,
   performChatFetch,
   performSummaryFetch,
   type ChatRequest,
@@ -130,7 +131,8 @@ export default defineBackground(() => {
           comments: [],
           createdAt: Date.now(),
         });
-        sendResponse({ ok: true });
+        // Pages may not call the backend, so the page asks here how much to send.
+        void fetchCommentLimit().then((commentBytes) => sendResponse({ ok: true, commentBytes }));
         return true;
       }
 

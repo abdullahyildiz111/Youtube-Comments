@@ -2,8 +2,8 @@
 
 A WXT, React, and TypeScript browser extension that collects comments as
 YouTube loads them on a video page and summarizes the captured discussion in
-one paragraph. Summaries use Gemini 3.5 Flash-Lite through a small API you
-deploy on Coolify / your Hetzner VPS.
+one paragraph. Summaries go through a small API you deploy on Coolify / your
+Hetzner VPS. The API uses Gemini 3.5 Flash-Lite unless you choose another model.
 
 ## Run locally
 
@@ -104,20 +104,23 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 ## Cloud AI summaries
 
 - Select **Summarize all comments** in the popup. The extension loads the
-  thread from YouTube first, then sends that set to Gemini.
+  thread from YouTube first, then sends that set to the API.
 - The extension sends only the video ID, title, comment count, comment text,
   and reply flags.
-- One summary or question is one Gemini call with at most 120,000 bytes of
-  comments, which is a few hundred to a few thousand comments depending on
-  their length. A larger thread is sampled by YouTube's Top ranking, with some
-  replies from each of the best threads. The popup then shows, for example,
-  "Based on 812 / 5,000 comments". The cap is what makes the price of a request
-  predictable, and the backend enforces it as well.
-- The Gemini key lives only on the VPS as a Coolify environment variable. It
-  is never bundled into the extension.
-- The API validates request sizes, limits each IP or account, stops calling
-  Gemini at a daily cap and at a monthly budget, refuses requests made by websites, and treats
-  comments as untrusted content.
+- One summary or question is one AI call with at most `AI_COMMENT_BYTES` of
+  comments. The default of 120,000 bytes holds about 750 comments of average
+  length, the maximum of 1,000,000 about 6,000. A larger thread is sampled by
+  YouTube's Top ranking, with some replies from each of the best threads. The
+  popup then shows, for example, "Based on the top 812 of 5,000 comments". The
+  cap is what makes the price of a request predictable. The extension asks the
+  API for it, so a change needs no new release, and the API enforces it.
+- The comments come first in every request, so a question about a thread that
+  was just summarized rereads them at a discount, on services that offer one.
+- The AI keys live only on the VPS as Coolify environment variables. They are
+  never bundled into the extension.
+- The API validates request sizes, limits each IP or account, stops calling the
+  AI at a daily cap and at a monthly budget, refuses requests made by websites,
+  and treats comments as untrusted content.
 - Gemini free-tier requests may be used by Google to improve its products.
 - Completed summaries are cached locally for the 20 most recent videos.
 
@@ -151,13 +154,13 @@ AI_REQUEST_GAP_MS=4000
 ```
 
    `MONTHLY_AI_BUDGET_USD` is the spending cap. The service adds up what each
-   Gemini call costs from its token counts, and stops for the rest of the UTC
-   month when the next call could pass the budget. A full-size request costs
-   about $0.01. The prices are those of `gemini-3.5-flash-lite`: with another
-   model, set `AI_INPUT_PRICE` and `AI_OUTPUT_PRICE` (US dollars per million
-   tokens) too.
+   AI call costs, and stops for the rest of the UTC month when the next call
+   could pass the budget. A request with 120,000 bytes of comments costs about
+   $0.01 with `gemini-3.5-flash-lite`. The prices are those of that model: with
+   another Gemini model, set `AI_INPUT_PRICE` and `AI_OUTPUT_PRICE` (US dollars
+   per million tokens) too.
 
-   `DAILY_AI_CALL_LIMIT` is the most Gemini calls per UTC day, for everyone
+   `DAILY_AI_CALL_LIMIT` is the most AI calls per UTC day, for everyone
    together. It is counted in memory, so a restart starts it again. So is the
    monthly budget, unless accounts are on (see below).
 
@@ -182,6 +185,46 @@ Optional: set matching `EXTENSION_API_TOKEN` on Coolify and
 `WXT_SUMMARY_API_TOKEN` in the extension `.env` so random visitors cannot
 use your Gemini quota. Rate limiting still applies either way. With accounts
 on, this token is not used.
+
+### Choosing another AI model
+
+The name of the model decides where it runs. A name with a slash, such as
+`openai/gpt-6-luna`, goes through [OpenRouter](https://openrouter.ai/models),
+which has the models of many companies behind one key. A name without one is a
+Gemini model at Google.
+
+```dotenv
+AI_MODEL=openai/gpt-6-luna
+OPENROUTER_API_KEY=your_key_here
+AI_INPUT_PRICE=0.2
+AI_OUTPUT_PRICE=0.75
+AI_COMMENT_BYTES=900000
+```
+
+- With OpenRouter, the two prices are the most you accept. Companies that charge
+  more are not used, and the budget counts what OpenRouter says a call did cost.
+  Set them close to the real price: the budget sets this much aside for each
+  call, and counts it for a call that was cut off.
+- Some models charge more for long requests. `openai/gpt-6-luna` doubles its
+  price above 272,000 tokens, which is why the example stays under 1,000,000
+  bytes. The two prices are those of its long requests.
+- Only companies that do not store comments or train on them are used
+  (`data_collection: deny`).
+- `AI_EFFORT` is how long the model thinks first. The default is `none` with
+  OpenRouter and `minimal` with Gemini. Some models cannot turn thinking off and
+  need `low`, which is written `model@low` in the comparison below.
+- `PRIVACY.md` has to name who receives the comments.
+
+To compare models on real threads before choosing one, put the keys in
+`backend/.env` and run, for example:
+
+```sh
+npx tsx scripts/compare-models.mts <videoId>:en <videoId>:tr \
+  --models=gemini-3.5-flash-lite,openai/gpt-6-luna
+```
+
+It costs what three requests per model and video cost, and writes the answers,
+prices and times to `.compare/report.md`.
 
 ## Accounts and monthly limits
 

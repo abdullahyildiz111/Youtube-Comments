@@ -15,7 +15,7 @@ export interface AiGateOptions {
 }
 
 /**
- * Decides when a Gemini call may start. Requests wait their turn in order, and
+ * Decides when an AI call may start. Requests wait their turn in order, and
  * one that could not start soon is turned away at once instead of holding the
  * user, and everybody behind them, for minutes.
  */
@@ -37,7 +37,7 @@ export class AiGate {
     }
   }
 
-  /** Gemini returned a rate limit, so nothing may start for a while. */
+  /** The AI service returned a rate limit, so nothing may start for a while. */
   pause(ms: number): void {
     this.nextStartAt = Math.max(this.nextStartAt, Date.now() + ms);
     this.advance();
