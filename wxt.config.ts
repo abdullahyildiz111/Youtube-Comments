@@ -26,7 +26,7 @@ export default defineConfig({
     name: 'Comment Catcher for YouTube',
     description:
       'Collect YouTube comment threads and summarize them with Gemini.',
-    permissions: ['activeTab', 'storage', 'cookies', 'declarativeNetRequest'],
+    permissions: ['activeTab', 'storage', 'cookies', 'declarativeNetRequest', 'identity'],
     host_permissions: [
       ...summaryHostPermissions(),
       'https://www.youtube.com/*',

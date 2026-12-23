@@ -1,3 +1,4 @@
+import { ACCOUNT_MESSAGE, runAccountAction, type AccountMessage } from '@/lib/account';
 import {
   cancelCommentCrawl,
   ensureYoutubeRequestHeaders,
@@ -49,6 +50,10 @@ const commentUploads = new Map<string, CommentUpload>();
 export default defineBackground(() => {
   void ensureYoutubeRequestHeaders().catch(() => undefined);
 
+  // A plan can change while the browser is closed.
+  browser.runtime.onStartup.addListener(() => void runAccountAction('refresh'));
+  browser.runtime.onInstalled.addListener(() => void runAccountAction('refresh'));
+
   browser.tabs.onActivated.addListener((info) => {
     void browser.tabs
       .sendMessage(info.tabId, { type: COMMENT_MESSAGES.wake })
@@ -60,6 +65,12 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || typeof message !== 'object' || !('type' in message)) {
       return undefined;
+    }
+
+    if ((message as { type?: string }).type === ACCOUNT_MESSAGE) {
+      // Signing in runs here because the popup closes when Google's window opens.
+      void runAccountAction((message as AccountMessage).action).then(sendResponse);
+      return true;
     }
 
     if ((message as { type?: string }).type === OPEN_DETACHED_MESSAGE) {

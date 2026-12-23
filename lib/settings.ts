@@ -1,3 +1,4 @@
+import { mayAutoSummarize, readAccount } from '@/lib/account';
 import { isReplyLanguageCode } from '@/lib/languages';
 
 export const DEFAULT_REPLY_LANGUAGE = 'en';
@@ -8,9 +9,13 @@ export const AUTO_SUMMARIZE_KEY = 'comment-catcher:auto-summarize';
 export const SHOW_SPAM_KEY = 'comment-catcher:show-spam-comments';
 export const REPLY_LANGUAGE_KEY = 'comment-catcher:reply-language';
 
+/** Whether it is switched on and the account's plan includes it. */
 export async function getAutoSummarizeEnabled(): Promise<boolean> {
-  const stored = await browser.storage.local.get(AUTO_SUMMARIZE_KEY);
-  return stored[AUTO_SUMMARIZE_KEY] === true;
+  const [stored, account] = await Promise.all([
+    browser.storage.local.get(AUTO_SUMMARIZE_KEY),
+    readAccount(),
+  ]);
+  return stored[AUTO_SUMMARIZE_KEY] === true && mayAutoSummarize(account);
 }
 
 export async function setAutoSummarizeEnabled(enabled: boolean): Promise<void> {

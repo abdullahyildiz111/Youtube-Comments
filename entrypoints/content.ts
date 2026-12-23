@@ -42,6 +42,7 @@ import {
   type CloudSummary,
 } from '@/lib/cloud-summarizer';
 import { isReplyLanguageCode } from '@/lib/languages';
+import { ACCOUNT_KEY } from '@/lib/account';
 import {
   AUTO_SUMMARIZE_KEY,
   SHOW_SPAM_KEY,
@@ -1718,9 +1719,13 @@ export default defineContentScript({
         publishUpdate();
       }
 
-      if (!(AUTO_SUMMARIZE_KEY in changes)) return;
-      autoEnabled = changes[AUTO_SUMMARIZE_KEY]?.newValue === true;
-      scheduleAutoSummarize();
+      if (!(AUTO_SUMMARIZE_KEY in changes) && !(ACCOUNT_KEY in changes)) return;
+      void getAutoSummarizeEnabled().then((enabled) => {
+        // The account also changes with every AI request, which starts nothing.
+        if (enabled === autoEnabled) return;
+        autoEnabled = enabled;
+        scheduleAutoSummarize();
+      });
     };
 
     browser.storage.onChanged.addListener(handleStorageChange);

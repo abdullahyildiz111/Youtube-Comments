@@ -135,6 +135,25 @@ export interface UiCopy {
   tooManyRequests: string;
   aiBusy: string;
   aiTimeout: string;
+  account: string;
+  signInForAi: string;
+  signInRequired: string;
+  signInWithGoogle: string;
+  signOut: string;
+  freePlan: string;
+  paidPlan: string;
+  usedSummaries: string;
+  usedQuestions: string;
+  usedActions: string;
+  resetsOn: string;
+  autoNeedsPlan: string;
+  allSummariesUsed: string;
+  allQuestionsUsed: string;
+  allActionsUsed: string;
+  monthlyBudget: string;
+  accountsUnavailable: string;
+  signInFailed: string;
+  signInNotReady: string;
 }
 
 const EN: UiCopy = {
@@ -284,6 +303,25 @@ const EN: UiCopy = {
   tooManyRequests: 'Too many summary requests. Please wait a minute.',
   aiBusy: 'The free AI service is busy. Please try again shortly.',
   aiTimeout: 'The AI service took too long to respond.',
+  account: 'Account',
+  signInForAi: 'Sign in to get 3 AI summaries and 5 questions free every month.',
+  signInRequired: 'Sign in to use AI summaries and questions.',
+  signInWithGoogle: 'Sign in with Google',
+  signOut: 'Sign out',
+  freePlan: 'Free plan',
+  paidPlan: 'Paid plan',
+  usedSummaries: '{used} of {limit} summaries used',
+  usedQuestions: '{used} of {limit} questions used',
+  usedActions: '{used} of {limit} AI actions used',
+  resetsOn: 'Starts again on {date}',
+  autoNeedsPlan: 'Automatic summaries are part of the paid plan.',
+  allSummariesUsed: 'You have used all your free summaries for this month.',
+  allQuestionsUsed: 'You have used all your free questions for this month.',
+  allActionsUsed: 'You have used all your AI actions for this month.',
+  monthlyBudget: 'The AI service has reached its limit for this month. Please try again later.',
+  accountsUnavailable: 'Accounts are unavailable right now. Please try again shortly.',
+  signInFailed: 'Sign-in failed. Please try again.',
+  signInNotReady: 'Sign-in is not set up yet.',
 };
 
 const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
@@ -313,6 +351,14 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
   'Too many summary requests. Please wait a minute.': 'tooManyRequests',
   'The free AI service is busy. Please try again shortly.': 'aiBusy',
   'The AI service took too long to respond.': 'aiTimeout',
+  'Sign in to use AI summaries and questions.': 'signInRequired',
+  'You have used all your free summaries for this month.': 'allSummariesUsed',
+  'You have used all your free questions for this month.': 'allQuestionsUsed',
+  'You have used all your AI actions for this month.': 'allActionsUsed',
+  'The AI service has reached its limit for this month. Please try again later.': 'monthlyBudget',
+  'Accounts are unavailable right now. Please try again shortly.': 'accountsUnavailable',
+  'Sign-in failed. Please try again.': 'signInFailed',
+  'Sign-in is not set up yet.': 'signInNotReady',
 };
 
 export function localizeMessage(message: string, copy: UiCopy): string {

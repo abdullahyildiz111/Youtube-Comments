@@ -35,13 +35,25 @@ part of that data.
 
 The extension sends this data to the summary API you host (Coolify on a Hetzner
 VPS by default). That API forwards the text to the Google Gemini API. Request
-bodies are not stored. The client IP is used only for rate limiting. It is held
+bodies are not stored. The client IP is used only for limiting requests. It is held
 in memory for up to a day and never written to disk.
 
 Gemini free-tier requests may be used by Google to improve its products. Review
 the current Google Gemini API terms before deploying this extension.
 
+## Accounts
+
+Summaries and questions may require signing in with Google. The summary API then
+receives your Google account ID, name, email address and profile picture, and
+keeps them in its own database together with your plan and how many summaries and
+questions you have used each month. What you summarize or ask is not stored with
+your account. The extension never sees your Google password.
+
 ## Local storage
+
+While you are signed in, your email address, plan, monthly counts and a sign-in
+token are stored in browser-local extension storage. Signing out removes them.
+
 
 Generated summaries, chat transcripts, video IDs, comment counts, and
 generation timestamps are stored in browser-local extension storage for up to

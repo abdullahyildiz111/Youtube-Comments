@@ -121,3 +121,27 @@ export function validateChatRequest(value: unknown): ChatRequest | string {
 
   return { ...base, question: question.trim(), history };
 }
+
+// Where a browser sends an extension's sign-in result: Chrome and Firefox.
+const EXTENSION_REDIRECT =
+  /^https:\/\/(?:[a-p]{32}\.chromiumapp\.org|[0-9a-f]{40}\.extensions\.allizom\.org)\/[\w/-]{0,100}$/;
+
+export function validateSignInStart(body: unknown): { redirectUrl: string } | string {
+  const redirectUrl = (body as { redirectUrl?: unknown } | null)?.redirectUrl;
+  return typeof redirectUrl === 'string' && EXTENSION_REDIRECT.test(redirectUrl)
+    ? { redirectUrl }
+    : 'redirectUrl is not valid.';
+}
+
+export function validateSignInFinish(
+  body: unknown,
+): { redirectUrl: string; code: string; codeVerifier: string } | string {
+  const start = validateSignInStart(body);
+  if (typeof start === 'string') return start;
+  const { code, codeVerifier } = body as { code?: unknown; codeVerifier?: unknown };
+  if (typeof code !== 'string' || !code || code.length > 2_000) return 'code is not valid.';
+  if (typeof codeVerifier !== 'string' || codeVerifier.length > 200) {
+    return 'codeVerifier is not valid.';
+  }
+  return { ...start, code, codeVerifier };
+}

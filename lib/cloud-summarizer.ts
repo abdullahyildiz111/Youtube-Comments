@@ -1,7 +1,13 @@
+import {
+  forgetToken,
+  readAccount,
+  saveAccountStatus,
+  type AccountStatus,
+} from '@/lib/account';
+import { SummaryBackendNotConfiguredError, getBackendUrl } from '@/lib/backend';
 import { selectCommentsForModel } from '@/lib/comment-budget';
 import type { YouTubeComment } from '@/lib/comments';
 
-const LOCAL_API_ORIGIN = 'http://localhost:3000';
 // The backend waits at most 20 seconds for a slot and 60 for Gemini, and may
 // repeat that once.
 const REQUEST_TIMEOUT_MS = 180_000;
@@ -26,7 +32,12 @@ export interface SummaryUploadMessage {
 export const SUMMARIZE_MESSAGE = 'comment-catcher:summarize' as const;
 export const CHAT_MESSAGE = 'comment-catcher:chat' as const;
 
-interface SummaryApiResponse {
+interface AccountApiResponse {
+  code?: 'SIGN_IN' | 'PLAN_LIMIT';
+  account?: AccountStatus;
+}
+
+interface SummaryApiResponse extends AccountApiResponse {
   summary?: string;
   commentCount?: number;
   usedComments?: number;
@@ -80,13 +91,6 @@ type SummarizeResponse =
       status?: number;
     };
 
-export class SummaryBackendNotConfiguredError extends Error {
-  constructor() {
-    super('The summary backend URL is not configured.');
-    this.name = 'SummaryBackendNotConfiguredError';
-  }
-}
-
 export class CloudSummaryRequestError extends Error {
   constructor(
     readonly status: number,
@@ -97,38 +101,23 @@ export class CloudSummaryRequestError extends Error {
   }
 }
 
-function getBackendUrl(path: '/summarize' | '/chat'): string {
-  const configuredUrl = import.meta.env.WXT_SUMMARY_API_URL?.trim();
-  const rawUrl = configuredUrl || (import.meta.env.DEV ? LOCAL_API_ORIGIN : '');
-
-  if (!rawUrl) throw new SummaryBackendNotConfiguredError();
-
-  try {
-    const url = new URL(rawUrl);
-    if (
-      url.pathname === '/' ||
-      url.pathname === '/summarize' ||
-      url.pathname === '/chat'
-    ) {
-      url.pathname = path;
-    } else {
-      url.pathname = path;
-    }
-    return url.href;
-  } catch {
-    throw new SummaryBackendNotConfiguredError();
-  }
+async function readToken(): Promise<string> {
+  const account = await readAccount();
+  if (account?.kind === 'signed-in') return account.token;
+  return import.meta.env.WXT_SUMMARY_API_TOKEN?.trim() ?? '';
 }
 
-function apiHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
+function apiHeaders(token: string): Record<string, string> {
+  return {
     'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
-  const apiToken = import.meta.env.WXT_SUMMARY_API_TOKEN?.trim();
-  if (apiToken) {
-    headers.Authorization = `Bearer ${apiToken}`;
-  }
-  return headers;
+}
+
+/** Every AI reply says what is left this month, or that the sign-in has ended. */
+async function updateAccount(token: string, payload: AccountApiResponse): Promise<void> {
+  if (payload.code === 'SIGN_IN') await forgetToken(token);
+  else if (payload.account) await saveAccountStatus(token, payload.account);
 }
 
 export async function performSummaryFetch(
@@ -149,9 +138,10 @@ export async function performSummaryFetch(
   );
 
   try {
+    const token = await readToken();
     const response = await fetch(getBackendUrl('/summarize'), {
       method: 'POST',
-      headers: apiHeaders(),
+      headers: apiHeaders(token),
       body: JSON.stringify({
         videoId,
         videoTitle,
@@ -168,6 +158,7 @@ export async function performSummaryFetch(
     } catch {
       // The status-specific message below is more useful than a JSON error.
     }
+    await updateAccount(token, payload);
 
     if (!response.ok) {
       throw new CloudSummaryRequestError(
@@ -312,7 +303,7 @@ export async function summarizeCommentsInCloud(
   throw new Error(response.errorMessage);
 }
 
-interface ChatApiResponse {
+interface ChatApiResponse extends AccountApiResponse {
   answer?: string;
   commentCount?: number;
   model?: string;
@@ -348,9 +339,10 @@ export async function performChatFetch(
   );
 
   try {
+    const token = await readToken();
     const response = await fetch(getBackendUrl('/chat'), {
       method: 'POST',
-      headers: apiHeaders(),
+      headers: apiHeaders(token),
       body: JSON.stringify({
         videoId,
         videoTitle,
@@ -369,6 +361,7 @@ export async function performChatFetch(
     } catch {
       // The status-specific message below is more useful than a JSON error.
     }
+    await updateAccount(token, payload);
 
     if (!response.ok) {
       throw new CloudSummaryRequestError(
@@ -448,7 +441,7 @@ export function getCloudSummaryErrorMessage(error: unknown): string {
   }
 
   if (error instanceof CloudSummaryRequestError) {
-    if (error.status === 401) {
+    if (error.status === 401 && error.message === 'Unauthorized.') {
       return 'The summary backend rejected this extension. Check WXT_SUMMARY_API_TOKEN.';
     }
 

@@ -18,5 +18,8 @@ serve(
     if (!config.geminiApiKey) {
       console.warn('GEMINI_API_KEY is missing. POST /summarize will return 503.');
     }
+    if (Boolean(config.pocketBaseUrl) !== Boolean(config.pocketBaseToken)) {
+      console.warn('Accounts are off: POCKETBASE_URL and POCKETBASE_TOKEN are both needed.');
+    }
   },
 );

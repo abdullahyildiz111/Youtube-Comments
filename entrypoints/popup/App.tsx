@@ -29,6 +29,15 @@ import {
   type CommentThread,
   type YouTubeComment,
 } from '@/lib/comments';
+import {
+  ACCOUNT_KEY,
+  ACCOUNT_MESSAGE,
+  mayAutoSummarize,
+  readAccount,
+  type AccountMessage,
+  type AccountReply,
+  type AccountState,
+} from '@/lib/account';
 import { languageLabel, REPLY_LANGUAGES } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
@@ -59,6 +68,7 @@ import {
   useUiText,
   uiText,
 } from '@/lib/ui-text';
+import { AccountMenu } from './AccountMenu';
 import { ChatPanel } from './ChatPanel';
 import { ResizeHandle } from './ResizeHandle';
 import {
@@ -69,6 +79,15 @@ import {
 import './App.css';
 
 const COMMENTS_PAGE_SIZE = MAX_SNAPSHOT_COMMENTS;
+
+async function sendAccountAction(action: AccountMessage['action']): Promise<AccountReply> {
+  try {
+    const message: AccountMessage = { type: ACCOUNT_MESSAGE, action };
+    return ((await browser.runtime.sendMessage(message)) as AccountReply) ?? { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
 
 type PopupTarget = { windowId?: number; tabId?: number };
 
@@ -971,7 +990,13 @@ function App() {
   });
   const [threadError, setThreadError] = useState<string | null>(null);
   const [exportKind, setExportKind] = useState<'csv' | 'pdf' | null>(null);
-  const [autoSummarize, setAutoSummarize] = useState(false);
+  const [autoSwitchedOn, setAutoSwitchedOn] = useState(false);
+  const [account, setAccount] = useState<AccountState>();
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const autoAllowed = mayAutoSummarize(account);
+  const autoSummarize = autoSwitchedOn && autoAllowed;
+  const signedOut = account?.kind === 'signed-out';
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -1038,13 +1063,15 @@ function App() {
         const show = stored[SHOW_SPAM_KEY] === true;
         showSpamRef.current = show;
         setShowSpam(show);
-        setAutoSummarize(stored[AUTO_SUMMARIZE_KEY] === true);
+        setAutoSwitchedOn(stored[AUTO_SUMMARIZE_KEY] === true);
         settingsReady.current = true;
         void loadSnapshot(true);
       });
     void getReplyLanguage().then((language) => {
       setReplyLanguage(language);
     });
+    void readAccount().then(setAccount);
+    void sendAccountAction('refresh');
 
     const applySummary = (summary: SavedSummary | undefined) => {
       if (!summary || summary.videoId !== activeVideoIdRef.current) return;
@@ -1098,7 +1125,11 @@ function App() {
       if (areaName !== 'local') return;
 
       if (AUTO_SUMMARIZE_KEY in changes) {
-        setAutoSummarize(changes[AUTO_SUMMARIZE_KEY]?.newValue === true);
+        setAutoSwitchedOn(changes[AUTO_SUMMARIZE_KEY]?.newValue === true);
+      }
+
+      if (ACCOUNT_KEY in changes) {
+        setAccount(changes[ACCOUNT_KEY]?.newValue as AccountState | undefined);
       }
 
       if (SUMMARY_CACHE_KEY in changes) {
@@ -1276,6 +1307,15 @@ function App() {
       });
     }
   }, [state, summaryState, copy]);
+
+  const startSignIn = async () => {
+    setSigningIn(true);
+    setSignInError(null);
+    const reply = await sendAccountAction('sign-in');
+    setSigningIn(false);
+    if (reply.ok) setSummaryState((current) => (current.kind === 'error' ? { kind: 'idle' } : current));
+    else if (reply.error) setSignInError(localizeMessage(reply.error, copy));
+  };
 
   const jumpToComments = async () => {
     if (state.kind !== 'ready') return;
@@ -1900,17 +1940,27 @@ function App() {
             </ul>
           )}
         </div>
+        {account && account.kind !== 'off' && (
+          <AccountMenu
+            account={account}
+            signingIn={signingIn}
+            error={signInError}
+            onSignIn={() => void startSignIn()}
+            onSignOut={() => void sendAccountAction('sign-out')}
+          />
+        )}
         <label
-          className="auto-switch"
-          title={copy.autoTitle}
+          className={`auto-switch${autoAllowed ? '' : ' is-locked'}`}
+          title={autoAllowed ? copy.autoTitle : copy.autoNeedsPlan}
         >
           <span>{copy.auto}</span>
           <input
             type="checkbox"
             checked={autoSummarize}
+            disabled={!autoAllowed}
             onChange={() => {
               const next = !autoSummarize;
-              setAutoSummarize(next);
+              setAutoSwitchedOn(next);
               void setAutoSummarizeEnabled(next);
             }}
           />
@@ -2012,7 +2062,21 @@ function App() {
                     <span className="ai-badge">{copy.cloudAi}</span>
                   </div>
 
-                  {summaryState.kind === 'idle' && (
+                  {summaryState.kind === 'idle' && signedOut && (
+                    <div className="summary-intro">
+                      <p>{copy.signInForAi}</p>
+                      <button
+                        className="summary-button"
+                        onClick={() => void startSignIn()}
+                        disabled={signingIn}
+                      >
+                        {copy.signInWithGoogle}
+                      </button>
+                      {signInError && <small className="account-error">{signInError}</small>}
+                    </div>
+                  )}
+
+                  {summaryState.kind === 'idle' && !signedOut && (
                     <div className="summary-intro">
                       <p>
                         {autoSummarize
@@ -2056,17 +2120,27 @@ function App() {
                     <div className="summary-error" role="alert">
                       <p>{summaryState.message}</p>
                       <div className="summary-error-actions">
-                        <button
-                          className="secondary-button"
-                          onClick={
-                            capturedCount(state.snapshot) > 0
-                              ? summarizeCapturedComments
-                              : summarizeAllComments
-                          }
-                          disabled={isBusy}
-                        >
-                          {copy.tryAgain}
-                        </button>
+                        {signedOut ? (
+                          <button
+                            className="secondary-button"
+                            onClick={() => void startSignIn()}
+                            disabled={signingIn}
+                          >
+                            {copy.signInWithGoogle}
+                          </button>
+                        ) : (
+                          <button
+                            className="secondary-button"
+                            onClick={
+                              capturedCount(state.snapshot) > 0
+                                ? summarizeCapturedComments
+                                : summarizeAllComments
+                            }
+                            disabled={isBusy}
+                          >
+                            {copy.tryAgain}
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2101,7 +2175,7 @@ function App() {
                         <button
                           className="text-button"
                           onClick={summarizeCapturedComments}
-                          disabled={isBusy || capturedCount(state.snapshot) === 0}
+                          disabled={isBusy || signedOut || capturedCount(state.snapshot) === 0}
                           title={copy.updateTitle}
                         >
                           {summaryUpdating && <span className="summary-spinner is-inline" />}
@@ -2114,12 +2188,15 @@ function App() {
 
                 <ChatPanel
                   disabled={
+                    signedOut ||
                     capturedCount(state.snapshot) === 0 ||
                     (summaryState.kind === 'working' && !summaryState.previous) ||
                     isLoadingAll
                   }
                   disabledReason={
-                    capturedCount(state.snapshot) === 0
+                    signedOut
+                      ? copy.signInRequired
+                      : capturedCount(state.snapshot) === 0
                       ? copy.loadCommentsFirst
                       : isLoadingAll ||
                           (summaryState.kind === 'working' && !summaryState.previous)

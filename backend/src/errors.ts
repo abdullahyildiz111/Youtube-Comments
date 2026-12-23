@@ -3,6 +3,8 @@ export type AiErrorCode =
   | 'BUSY'
   /** Our own daily cap, or Gemini's daily quota. */
   | 'DAILY_LIMIT'
+  /** The service has spent what it may spend this month. */
+  | 'MONTHLY_BUDGET'
   | 'TIMEOUT'
   | 'EMPTY'
   | 'CANCELLED'

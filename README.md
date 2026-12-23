@@ -115,8 +115,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   predictable, and the backend enforces it as well.
 - The Gemini key lives only on the VPS as a Coolify environment variable. It
   is never bundled into the extension.
-- The API validates request sizes, limits each IP per minute and per day, stops
-  calling Gemini at a daily cap, refuses requests made by websites, and treats
+- The API validates request sizes, limits each IP or account, stops calling
+  Gemini at a daily cap and at a monthly budget, refuses requests made by websites, and treats
   comments as untrusted content.
 - Gemini free-tier requests may be used by Google to improve its products.
 - Completed summaries are cached locally for the 20 most recent videos.
@@ -146,13 +146,20 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 RATE_LIMIT_PER_MINUTE=5
 DAILY_LIMIT_PER_IP=50
 DAILY_AI_CALL_LIMIT=500
+MONTHLY_AI_BUDGET_USD=5
 AI_REQUEST_GAP_MS=4000
 ```
 
-   `DAILY_AI_CALL_LIMIT` is the spending cap: the service makes no more than
-   that many Gemini calls per UTC day, for everyone together. The counters live
-   in memory, so a restart or a new deployment starts them again. Set a budget
-   alert in Google Cloud as well.
+   `MONTHLY_AI_BUDGET_USD` is the spending cap. The service adds up what each
+   Gemini call costs from its token counts, and stops for the rest of the UTC
+   month when the next call could pass the budget. A full-size request costs
+   about $0.01. The prices are those of `gemini-3.5-flash-lite`: with another
+   model, set `AI_INPUT_PRICE` and `AI_OUTPUT_PRICE` (US dollars per million
+   tokens) too.
+
+   `DAILY_AI_CALL_LIMIT` is the most Gemini calls per UTC day, for everyone
+   together. It is counted in memory, so a restart starts it again. So is the
+   monthly budget, unless accounts are on (see below).
 
    `AI_REQUEST_GAP_MS` spaces out calls for Gemini's free tier. Set it to `0`
    once billing is enabled, or everyone shares about 15 calls a minute.
@@ -173,5 +180,42 @@ Then run `npm run zip`. The backend URL is public and safe to bundle;
 
 Optional: set matching `EXTENSION_API_TOKEN` on Coolify and
 `WXT_SUMMARY_API_TOKEN` in the extension `.env` so random visitors cannot
-use your Gemini quota. Rate limiting still applies either way. For a
-store-scale public release, add real user authentication.
+use your Gemini quota. Rate limiting still applies either way. With accounts
+on, this token is not used.
+
+## Accounts and monthly limits
+
+Accounts are off until `POCKETBASE_URL` and `POCKETBASE_TOKEN` are both set.
+With them on, AI requests need a Google sign-in, and each account gets a
+monthly allowance, counted by the API:
+
+| Plan | Allowance per calendar month (UTC) |
+| --- | --- |
+| Free | 3 summaries and 5 questions, no Auto |
+| Paid | 200 summaries and questions together, Auto included |
+
+The numbers are in `backend/src/plans.ts`. Failed requests are given back.
+Loading, sorting, searching and exporting comments need no account.
+
+The extension only talks to the API. The API keeps everything in PocketBase
+(tested with 0.43.3) and, when it starts, creates the collections it needs and
+closes the `users` collection, which PocketBase leaves open for anyone to sign
+up in. To set it up:
+
+1. Give PocketBase an HTTPS domain, and open `https://<domain>/_/` as superuser.
+2. In Google Cloud, create an OAuth client of type **Web application**. As
+   authorized redirect URI, add `https://<extension id>.chromiumapp.org/` for
+   each extension ID in use. The Chrome Web Store gives its own ID.
+3. In PocketBase, open the `users` collection settings, then **Options >
+   OAuth2**. Turn it on, add **Google**, and enter the client ID and secret.
+4. In `_superusers`, open your record and choose **Impersonate** to create a
+   token with a long duration. Set it as `POCKETBASE_TOKEN` on the API. It gives
+   full access to PocketBase, so treat it like a password. Accounts stop working
+   when it expires, or when that superuser's password changes.
+5. Set `POCKETBASE_URL` to the PocketBase domain and redeploy the API.
+
+To give an account the paid plan by hand, add a record to `subscriptions` with
+the user and a `paid_until` date.
+
+`npm test` covers this only if `POCKETBASE_BIN` points at a PocketBase program;
+it then runs against a temporary database.

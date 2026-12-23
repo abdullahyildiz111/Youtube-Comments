@@ -1,4 +1,5 @@
 import type { AiGate } from './ai-gate.js';
+import type { MonthlyBudget } from './budget.js';
 import type { AppConfig } from './config.js';
 import { AiError } from './errors.js';
 import type { DailyCounter } from './limits.js';
@@ -28,6 +29,7 @@ interface GeminiDependencies {
   config: AppConfig;
   gate: AiGate;
   dailyCalls: DailyCounter;
+  budget: MonthlyBudget;
 }
 
 function normalizeParagraph(value: string): string {
@@ -71,7 +73,7 @@ function errorDetail(body: string): string {
 
 /** One Gemini call, repeated once if Gemini was briefly busy or returned nothing. */
 export async function generateText(
-  { config, gate, dailyCalls }: GeminiDependencies,
+  { config, gate, dailyCalls, budget }: GeminiDependencies,
   prompt: string,
   languageName: string,
   format: AnswerFormat,
@@ -83,16 +85,24 @@ export async function generateText(
     let reachedGemini = false;
     try {
       return await gate.run(async () => {
+        const settle = await budget.reserve();
         if (!dailyCalls.take('all')) {
+          settle(0);
           console.error('DAILY_AI_CALL_LIMIT reached. No more AI calls until midnight UTC.');
           throw new AiError('DAILY_LIMIT');
         }
         reachedGemini = true;
+        // Stays unknown when a call is cut off. Google may still bill for it.
+        let cost: number | undefined;
         try {
-          return await callGemini(config, prompt, languageName, format, signal);
+          return await callGemini(config, prompt, languageName, format, signal, (microUsd) => {
+            cost = microUsd;
+          });
         } catch (error) {
           if (error instanceof AiError && error.code === 'BUSY') gate.pause(error.retryAfterMs);
           throw error;
+        } finally {
+          settle(cost);
         }
       }, signal);
     } catch (error) {
@@ -110,7 +120,8 @@ async function callGemini(
   prompt: string,
   languageName: string,
   format: AnswerFormat,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  reportCost: (microUsd: number) => void,
 ): Promise<string> {
   const timeout = AbortSignal.timeout(config.geminiTimeoutMs);
 
@@ -137,6 +148,7 @@ async function callGemini(
     );
 
     if (!response.ok) {
+      reportCost(0);
       const body = await response.text();
       console.error('Gemini request failed', response.status, body.slice(0, 500));
 
@@ -149,15 +161,24 @@ async function callGemini(
     }
 
     const payload = (await response.json()) as GeminiResponse;
+    const usage = payload.usageMetadata;
+    const promptTokens = usage?.promptTokenCount ?? 0;
+    const outputTokens = usage?.candidatesTokenCount ?? 0;
+    const thoughtTokens = usage?.thoughtsTokenCount ?? 0;
+    // Dollars per million tokens is the same as millionths of a dollar per token.
+    const microUsd =
+      promptTokens * config.aiInputPrice + (outputTokens + thoughtTokens) * config.aiOutputPrice;
+    if (usage) reportCost(microUsd);
     // Token counts only. What people wrote is never logged.
     console.log(
       JSON.stringify({
         event: 'ai_call',
         format,
         model: config.geminiModel,
-        promptTokens: payload.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: payload.usageMetadata?.candidatesTokenCount ?? 0,
-        thoughtTokens: payload.usageMetadata?.thoughtsTokenCount ?? 0,
+        promptTokens,
+        outputTokens,
+        thoughtTokens,
+        usd: microUsd / 1_000_000,
       }),
     );
 
