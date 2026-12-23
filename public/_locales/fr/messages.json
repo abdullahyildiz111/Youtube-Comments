@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Résumé IA, recherche et export des commentaires YouTube"
+  },
+  "description": {
+    "message": "Cherchez dans les commentaires et réponses d’une vidéo YouTube, résumez-les avec l’IA, posez des questions, exportez en CSV/PDF."
+  }
+}

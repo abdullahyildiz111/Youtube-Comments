@@ -5,19 +5,30 @@ The pictures are in this folder. They show a made-up video and made-up comments.
 
 ## Store listing
 
-**Title and summary** come from the extension itself (`wxt.config.ts`).
+**Title and summary** come from the extension itself, in 21 languages (`public/_locales`). A title may have 75
+characters and a summary 132. The English title is:
+
+> AI Summary, Search & Export for YouTube Comments
+
+It names comments on purpose: the AI summarizes the comments and replies, not the video. If a reviewer objects
+to "YouTube" in the title, end it with "for YouTube™".
 
 **Description**
 
-> See what people really think of a YouTube video, without scrolling through thousands of comments.
+> Summarize, search and export the comments of any YouTube video.
 >
-> Comment Catcher loads the whole comment section of the video you have open. Then you can:
+> Open a video and the extension loads the whole comment section, replies included, without scrolling. Then you can:
 >
-> • Search every comment and reply
-> • Sort by Top or Newest
-> • Export everything as a spreadsheet (CSV) or PDF
-> • Get an AI summary in one paragraph, in the language you choose
+> • Get an AI summary of the comments and replies in one paragraph, in the language you choose
+> • Find any comment by word, username or timestamp
 > • Ask questions, such as "What are people complaining about?"
+> • Download everything to Excel or Google Sheets (CSV), or as a PDF
+> • Sort by Top or Newest
+>
+> WHO IT HELPS
+> Viewers who want the main points of a long comment section. Creators who want to know what their audience liked or asked. Students, researchers and marketers who need feedback as data.
+>
+> It summarizes the comments, not the video itself.
 >
 > FREE
 > Loading, sorting, searching and exporting are free and need no account. Sign in with Google to get 3 AI summaries and 5 questions a month.
@@ -30,7 +41,7 @@ The pictures are in this folder. They show a made-up video and made-up comments.
 >
 > AI can make mistakes, so check the comments before you rely on an answer.
 >
-> The paid plan is sold by the developer of this extension, not by Google. Payments are handled by Paddle. Comment Catcher is not affiliated with YouTube or Google.
+> The paid plan is sold by the developer of this extension, not by Google. Payments are handled by Paddle. This extension is not affiliated with YouTube or Google.
 
 - Category: **Tools**
 - Language: English
@@ -68,7 +79,7 @@ Then tick all three promises: not sold, not used for anything else, not used for
 ## Distribution
 
 - Contains in-app purchases: **Yes**
-- Visibility: start with **Unlisted**, test one real purchase, then switch to Public.
+- Visibility: start with **Unlisted**, test one real purchase, then switch to **Public**. Nobody can find an unlisted extension by searching the store.
 - Declare yourself a **trader**. The address, email and phone number you verify are shown on the listing in the EU.
 
 ## For the reviewers (test instructions)

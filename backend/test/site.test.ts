@@ -45,10 +45,35 @@ describe('website', () => {
     assert.doesNotMatch(text, /Coming soon/);
   });
 
-  it('still answers the extension with data at the same address', async () => {
+  it('shows the website to visitors that do not ask for a web page, and data to the extension', async () => {
     const app = createApp(readConfig(SETTINGS));
-    const response = await app.request('/', { headers: { Accept: '*/*' } });
-    assert.equal(((await response.json()) as { ok: boolean }).ok, true);
+    for (const headers of [{ Accept: '*/*' }, {}] as Array<Record<string, string>>) {
+      assert.match(await (await app.request('/', { headers })).text(), /^<!doctype html>/);
+    }
+    const info = (await (await app.request('/info')).json()) as { commentBytes: number };
+    assert.ok(info.commentBytes > 0);
+  });
+
+  it('tells search engines where the pages are', async () => {
+    const app = createApp(readConfig(SETTINGS));
+    const robots = await (await app.request('/robots.txt')).text();
+    assert.match(robots, /^User-agent: \*\nAllow: \/\nDisallow: \/checkout\n/);
+    assert.match(robots, /\nSitemap: https:\/\/shop\.example\/sitemap\.xml\n/);
+    const sitemap = await (await app.request('/sitemap.xml')).text();
+    const found = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
+    assert.deepEqual(found, ['/', '/privacy', '/terms', '/refunds'].map((path) => `https://shop.example${path}`));
+    assert.match(await (await app.request('/terms')).text(), /rel="canonical" href="https:\/\/shop\.example\/terms"/);
+  });
+
+  it('sends pages at another address to the website, but keeps the API there', async () => {
+    const app = createApp(readConfig(SETTINGS));
+    const page = await app.request('https://old.example/checkout?_ptxn=txn_1');
+    assert.equal(page.status, 301);
+    assert.equal(page.headers.get('Location'), 'https://shop.example/checkout?_ptxn=txn_1');
+    assert.equal((await app.request('https://shop.example/')).status, 200);
+    for (const path of ['/info', '/health']) {
+      assert.equal((await app.request(`https://old.example${path}`)).status, 200, path);
+    }
   });
 
   it('stays off without the name of the seller', async () => {

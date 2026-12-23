@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "YouTube Yorumları için Yapay Zeka Özeti, Arama ve Dışa Aktarma"
+  },
+  "description": {
+    "message": "YouTube videosundaki tüm yorum ve yanıtlarda arama yapın, yapay zeka özeti alın, soru sorun, CSV veya PDF olarak indirin."
+  }
+}

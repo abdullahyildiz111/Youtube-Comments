@@ -1,4 +1,4 @@
-# Comment Catcher
+# AI Summary, Search & Export for YouTube Comments
 
 A WXT, React, and TypeScript browser extension that loads the comments of a
 YouTube video, and lets people search, export, summarize and question them.
@@ -282,6 +282,12 @@ checkout page from `backend/site/`. It stays off until `SELLER_NAME` and
 
 The extension opens `/privacy` and `/terms` at the address in
 `WXT_SUMMARY_API_URL`, so both have to be the same server.
+
+With `SITE_URL` set, pages opened at any other address of the server move there,
+and `/robots.txt` points search engines and AI assistants to `/sitemap.xml`. The API
+keeps answering at every address. Keep the `Accept` header out of what `/` returns:
+many crawlers do not ask for HTML by name, and they should still see the website.
+The extension reads its settings from `/info`.
 
 ## Payments
 

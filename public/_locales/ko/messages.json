@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "유튜브 댓글 AI 요약, 검색, 내보내기"
+  },
+  "description": {
+    "message": "유튜브(YouTube) 동영상의 모든 댓글과 답글을 검색하고, AI로 요약하고, 질문하고, CSV나 PDF로 내보내세요."
+  }
+}

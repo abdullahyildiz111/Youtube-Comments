@@ -174,7 +174,8 @@ export function createApp(config: AppConfig) {
 
   addSite(app, config);
 
-  app.get('/', (context) =>
+  // The website takes '/' once it is set up.
+  app.on('GET', ['/', '/info'], (context) =>
     context.json({
       ok: true,
       service: 'youtube-comment-summary-api',

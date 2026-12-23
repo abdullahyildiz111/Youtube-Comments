@@ -9,7 +9,7 @@ on:
 permissions: {}
 
 env:
-  API: https://comments-api.youtubemore.com
+  API: https://comments.youtubemore.com
 
 jobs:
   check:

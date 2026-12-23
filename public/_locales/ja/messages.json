@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "YouTubeコメントのAI要約・検索・エクスポート"
+  },
+  "description": {
+    "message": "YouTube動画のすべてのコメントと返信を検索し、AIで要約。コメントに質問したり、CSVやPDFに書き出したりできます。"
+  }
+}

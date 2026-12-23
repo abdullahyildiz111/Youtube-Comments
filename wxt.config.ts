@@ -14,17 +14,18 @@ export default defineConfig({
     baseIconPath: 'assets/icon.svg',
   },
   manifest: ({ browser, mode }) => ({
-    // YouTube's name may only be used in the description.
-    name: 'Comment Catcher',
-    description:
-      'Load, search and export all comments of a YouTube video, get an AI summary and ask them questions.',
+    // The store name and summary, in every language: public/_locales.
+    name: '__MSG_name__',
+    short_name: 'Comment Summary & Search',
+    description: '__MSG_description__',
+    default_locale: 'en',
     permissions: ['storage', 'identity'],
     host_permissions: [
       ...serverHost(mode === 'development'),
       'https://*.youtube.com/*',
     ],
     action: {
-      default_title: 'Open Comment Catcher',
+      default_title: 'Open Comment Summary & Search',
     },
     ...(browser === 'firefox'
       ? {

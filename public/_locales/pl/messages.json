@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Podsumowanie AI, wyszukiwanie i eksport komentarzy YouTube"
+  },
+  "description": {
+    "message": "Przeszukuj wszystkie komentarze i odpowiedzi pod filmem na YouTube, streszczaj je z AI, zadawaj pytania, eksportuj do CSV i PDF."
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": {
+    "message": "Tóm tắt AI, tìm kiếm và xuất bình luận YouTube"
+  },
+  "description": {
+    "message": "Tìm trong mọi bình luận và câu trả lời của video YouTube, xem tóm tắt bằng AI, đặt câu hỏi và xuất ra CSV hoặc PDF."
+  }
+}

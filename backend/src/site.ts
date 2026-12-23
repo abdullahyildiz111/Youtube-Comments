@@ -8,19 +8,19 @@ const FOLDER = new URL('../site/', import.meta.url);
 const PAGES = {
   '/': {
     file: 'home.html',
-    title: 'Comment Catcher: read a whole comment section in one paragraph',
+    title: 'AI Summary, Search & Export for YouTube Comments',
     description:
-      'A browser extension that loads every comment on a YouTube video, then lets you search, export, summarize and question them.',
+      'Search every comment and reply on a YouTube video, get an AI summary of what people say, ask questions, and export to CSV or PDF.',
   },
   '/privacy': {
     file: 'privacy.html',
     title: 'Privacy policy',
-    description: 'What Comment Catcher collects, why, who receives it, and how to delete it.',
+    description: 'What the extension collects, why, who receives it, and how to delete it.',
   },
   '/terms': {
     file: 'terms.html',
     title: 'Terms of service',
-    description: 'The rules for using Comment Catcher and its paid plan.',
+    description: 'The rules for using the extension and its paid plan.',
   },
   '/refunds': {
     file: 'refunds.html',
@@ -30,7 +30,7 @@ const PAGES = {
   '/checkout': {
     file: 'checkout.html',
     title: 'Checkout',
-    description: 'Pay for the Comment Catcher paid plan.',
+    description: 'Pay for the paid plan of the extension.',
   },
 } as const;
 
@@ -41,6 +41,8 @@ const TYPES: Record<string, string> = {
   webp: 'image/webp',
   woff: 'font/woff',
 };
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 
 const CONTENT_POLICY =
   "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -88,21 +90,40 @@ export function addSite(app: Hono, config: AppConfig): void {
   for (const [path, page] of Object.entries(PAGES)) {
     const body = fill(choose(read(page.file)));
     const html = fill(layout, {
-      title: path === '/' ? page.title : `${page.title} · Comment Catcher`,
+      title: path === '/' ? page.title : `${page.title} · Comment Summary & Search`,
       description: page.description,
       address: config.siteUrl + path,
     }).replace('<!-- page -->', () => body);
 
-    app.get(path, async (context, next) => {
-      // The extension asks for data at the same address.
-      if (path === '/' && !context.req.header('Accept')?.includes('text/html')) return next();
+    app.get(path, (context) => {
+      // The server answers at more than one address, but search engines should know one website.
+      const { hostname, search } = new URL(context.req.url);
+      if (config.siteUrl && ![new URL(config.siteUrl).hostname, ...LOCAL_HOSTS].includes(hostname)) {
+        return context.redirect(config.siteUrl + path + search, 301);
+      }
       return context.html(html, 200, {
         'Content-Security-Policy': path === '/checkout' ? CHECKOUT_POLICY : CONTENT_POLICY,
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'X-Content-Type-Options': 'nosniff',
-        Vary: 'Accept',
       });
     });
+  }
+
+  // For search engines and AI assistants. The checkout only makes sense with a payment in it.
+  const listed = Object.keys(PAGES).filter((path) => path !== '/checkout');
+  const sitemap = config.siteUrl ? `\nSitemap: ${config.siteUrl}/sitemap.xml\n` : '';
+  app.get('/robots.txt', (context) =>
+    context.text(`User-agent: *\nAllow: /\nDisallow: /checkout\n${sitemap}`),
+  );
+  if (config.siteUrl) {
+    const urls = listed.map((path) => `<url><loc>${escapeHtml(config.siteUrl + path)}</loc></url>`);
+    app.get('/sitemap.xml', (context) =>
+      context.body(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`,
+        200,
+        { 'Content-Type': 'application/xml; charset=utf-8' },
+      ),
+    );
   }
 
   for (const name of readdirSync(new URL('assets/', FOLDER))) {

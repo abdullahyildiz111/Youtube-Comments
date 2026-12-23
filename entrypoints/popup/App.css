@@ -15,8 +15,8 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 16px 18px 14px;
+  gap: 8px;
+  padding: 16px 14px 14px;
   background: #ffffff;
   border-bottom: 1px solid #e8e8eb;
   transform: translateZ(0);
@@ -51,8 +51,10 @@
 .brand-copy h1 {
   margin: 0;
   color: #17171a;
-  font-size: 16px;
+  max-width: 90px;
+  font-size: 15px;
   font-weight: 750;
+  line-height: 1.2;
   letter-spacing: -0.01em;
 }
 

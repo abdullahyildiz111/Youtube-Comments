@@ -1940,7 +1940,7 @@ function App() {
           <CommentIcon />
         </div>
         <div className="brand-copy">
-          <h1>Comment Catcher</h1>
+          <h1>Comment Summary</h1>
         </div>
         <div className="language-anchor" ref={languageAnchorRef}>
           <button

@@ -123,7 +123,7 @@ async function updateAccount(token: string, payload: AccountApiResponse): Promis
 /** How much comment text the backend accepts now, in bytes. */
 export async function fetchCommentLimit(): Promise<number> {
   try {
-    const response = await fetch(getBackendUrl('/'), { signal: AbortSignal.timeout(5_000) });
+    const response = await fetch(getBackendUrl('/info'), { signal: AbortSignal.timeout(5_000) });
     const { commentBytes } = (await response.json()) as { commentBytes?: unknown };
     if (typeof commentBytes === 'number' && commentBytes > 0) return commentBytes;
   } catch {
