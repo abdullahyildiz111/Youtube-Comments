@@ -1,18 +1,10 @@
+import { selectCommentsForModel } from '@/lib/comment-budget';
 import type { YouTubeComment } from '@/lib/comments';
 
 const LOCAL_API_ORIGIN = 'http://localhost:3000';
-const REQUEST_TIMEOUT_MS = 480_000;
-const MAX_REQUEST_TIMEOUT_MS = 1_200_000;
-
-function modelTimeoutMs(commentCount: number): number {
-  // A long thread is summarized in many Gemini calls, and a busy free tier
-  // waits out its per-minute quota between chunks instead of failing the
-  // whole summary. A few thousand comments can need several minute-long waits.
-  return Math.min(
-    MAX_REQUEST_TIMEOUT_MS,
-    Math.max(REQUEST_TIMEOUT_MS, 300_000 + commentCount * 120),
-  );
-}
+// The backend waits at most 20 seconds for a slot and 60 for Gemini, and may
+// repeat that once.
+const REQUEST_TIMEOUT_MS = 180_000;
 
 export const SUMMARY_UPLOAD_MESSAGE = 'comment-catcher:summary-upload' as const;
 
@@ -26,6 +18,8 @@ export interface SummaryUploadMessage {
   language?: string;
   question?: string;
   history?: ChatTurn[];
+  /** Comments on the page, which can be more than the ones being sent. */
+  totalComments?: number;
   comments?: Array<{ text: string; isReply: boolean }>;
 }
 
@@ -35,6 +29,7 @@ export const CHAT_MESSAGE = 'comment-catcher:chat' as const;
 interface SummaryApiResponse {
   summary?: string;
   commentCount?: number;
+  usedComments?: number;
   model?: string;
   error?: string;
 }
@@ -42,6 +37,8 @@ interface SummaryApiResponse {
 export interface CloudSummary {
   text: string;
   commentCount: number;
+  /** Comments the model read. Less than commentCount on a sampled thread. */
+  usedComments?: number;
   model: string;
 }
 
@@ -139,6 +136,7 @@ export async function performSummaryFetch(
   videoId: string,
   videoTitle: string,
   language: string,
+  totalComments = comments.length,
 ): Promise<CloudSummary> {
   if (comments.length === 0) {
     throw new Error('There are no captured comments to summarize.');
@@ -147,7 +145,7 @@ export async function performSummaryFetch(
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(
     () => controller.abort(),
-    modelTimeoutMs(comments.length),
+    REQUEST_TIMEOUT_MS,
   );
 
   try {
@@ -158,6 +156,7 @@ export async function performSummaryFetch(
         videoId,
         videoTitle,
         language,
+        totalComments,
         comments,
       }),
       signal: controller.signal,
@@ -188,6 +187,7 @@ export async function performSummaryFetch(
     return {
       text: payload.summary.trim(),
       commentCount: payload.commentCount,
+      usedComments: payload.usedComments,
       model: payload.model || 'Gemini Flash-Lite',
     };
   } finally {
@@ -206,6 +206,7 @@ export async function uploadCommentsForModel(options: {
   yieldBetween?: () => Promise<void>;
 }): Promise<CloudSummary | CloudChatAnswer> {
   const uploadId = crypto.randomUUID();
+  const selected = selectCommentsForModel(options.comments);
   const fail = (response: { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined, fallback: string): never => {
     if (response?.errorName === 'SummaryBackendNotConfiguredError') {
       throw new SummaryBackendNotConfiguredError();
@@ -229,14 +230,12 @@ export async function uploadCommentsForModel(options: {
     language: options.language,
     question: options.question,
     history: options.history,
+    totalComments: options.comments.length,
   })) as { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined;
   if (!begin?.ok) fail(begin, 'The summary backend could not be reached.');
 
-  for (let index = 0; index < options.comments.length; index += 400) {
-    const comments = options.comments.slice(index, index + 400).map((comment) => ({
-      text: comment.text,
-      isReply: comment.isReply,
-    }));
+  for (let index = 0; index < selected.length; index += 400) {
+    const comments = selected.slice(index, index + 400);
     const chunk = (await browser.runtime.sendMessage({
       type: SUMMARY_UPLOAD_MESSAGE,
       phase: 'chunk',
@@ -336,6 +335,7 @@ export async function performChatFetch(
   question: string,
   history: ChatTurn[],
   language: string,
+  totalComments = comments.length,
 ): Promise<CloudChatAnswer> {
   if (comments.length === 0) {
     throw new Error('There are no captured comments to ask about.');
@@ -344,7 +344,7 @@ export async function performChatFetch(
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(
     () => controller.abort(),
-    modelTimeoutMs(comments.length),
+    REQUEST_TIMEOUT_MS,
   );
 
   try {
@@ -357,6 +357,7 @@ export async function performChatFetch(
         language,
         question,
         history,
+        totalComments,
         comments,
       }),
       signal: controller.signal,

@@ -28,13 +28,15 @@ part of that data.
 ## Data sent for a summary or chat
 
 - YouTube video ID and title
-- Captured comment text
+- The number of comments captured
+- Captured comment text, or a sample of it on a large thread
 - Whether each captured item is a reply
 - For chat, the question and recent conversation turns
 
 The extension sends this data to the summary API you host (Coolify on a Hetzner
 VPS by default). That API forwards the text to the Google Gemini API. Request
-bodies are not stored. The client IP is used only for short-lived rate limiting.
+bodies are not stored. The client IP is used only for rate limiting. It is held
+in memory for up to a day and never written to disk.
 
 Gemini free-tier requests may be used by Google to improve its products. Review
 the current Google Gemini API terms before deploying this extension.

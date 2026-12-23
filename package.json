@@ -14,6 +14,7 @@
     "compile": "npm run compile:extension && npm run compile:backend",
     "compile:extension": "tsc --noEmit",
     "compile:backend": "npm run compile --prefix backend",
+    "test": "node scripts/test-comment-budget.mts && npm test --prefix backend",
     "backend:dev": "npm run dev --prefix backend",
     "backend:build": "npm run build --prefix backend",
     "postinstall": "wxt prepare"

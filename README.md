@@ -43,8 +43,7 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 - **Load all comments** asks YouTube for the comment thread directly, so you
   do not need to scroll the page. The same action runs automatically before
   **Summarize all comments**.
-- Replies are loaded in small parallel batches after the main thread. The
-  fetch is capped at 2,000 comments.
+- Replies are loaded in small parallel batches after the main thread.
 - The popup has the same **Sort by** control YouTube puts above its comments,
   with the same two options: **Top** and **Newest**. "Top" is a ranking
   YouTube computes on its side, not a like-count sort, so the extension asks
@@ -106,11 +105,19 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 
 - Select **Summarize all comments** in the popup. The extension loads the
   thread from YouTube first, then sends that set to Gemini.
-- The extension sends only the video ID, title, comment text, and reply flags.
+- The extension sends only the video ID, title, comment count, comment text,
+  and reply flags.
+- One summary or question is one Gemini call with at most 120,000 bytes of
+  comments, which is a few hundred to a few thousand comments depending on
+  their length. A larger thread is sampled by YouTube's Top ranking, with some
+  replies from each of the best threads. The popup then shows, for example,
+  "Based on 812 / 5,000 comments". The cap is what makes the price of a request
+  predictable, and the backend enforces it as well.
 - The Gemini key lives only on the VPS as a Coolify environment variable. It
   is never bundled into the extension.
-- The API validates request sizes, rate-limits each IP to five summaries per
-  minute, and treats comments as untrusted content.
+- The API validates request sizes, limits each IP per minute and per day, stops
+  calling Gemini at a daily cap, refuses requests made by websites, and treats
+  comments as untrusted content.
 - Gemini free-tier requests may be used by Google to improve its products.
 - Completed summaries are cached locally for the 20 most recent videos.
 
@@ -137,7 +144,22 @@ Then:
 GEMINI_API_KEY=your_key_here
 GEMINI_MODEL=gemini-3.5-flash-lite
 RATE_LIMIT_PER_MINUTE=5
+DAILY_LIMIT_PER_IP=50
+DAILY_AI_CALL_LIMIT=500
+AI_REQUEST_GAP_MS=4000
 ```
+
+   `DAILY_AI_CALL_LIMIT` is the spending cap: the service makes no more than
+   that many Gemini calls per UTC day, for everyone together. The counters live
+   in memory, so a restart or a new deployment starts them again. Set a budget
+   alert in Google Cloud as well.
+
+   `AI_REQUEST_GAP_MS` spaces out calls for Gemini's free tier. Set it to `0`
+   once billing is enabled, or everyone shares about 15 calls a minute.
+
+   `TRUSTED_PROXY_HOPS` is the number of proxies in front of the API. The
+   default of 1 is right for Coolify. Set it to 2 only if another proxy, such as
+   Cloudflare, sits in front of Coolify and Coolify is configured to trust it.
 
 4. Assign a domain such as `https://summary.yourdomain.com`.
 5. Put that URL in the extension `.env` and rebuild:

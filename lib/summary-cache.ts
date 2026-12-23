@@ -5,6 +5,8 @@ export interface SavedSummary {
   videoId: string;
   text: string;
   commentCount: number;
+  /** Comments the model read. Less than commentCount on a sampled thread. */
+  usedComments?: number;
   generatedAt: string;
   model?: string;
   language?: string;

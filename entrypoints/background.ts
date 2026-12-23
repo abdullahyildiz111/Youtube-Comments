@@ -30,6 +30,7 @@ interface CommentUpload {
   language: string;
   question: string;
   history: ChatTurn[];
+  totalComments?: number;
   comments: Array<{ text: string; isReply: boolean }>;
   createdAt: number;
 }
@@ -114,6 +115,7 @@ export default defineBackground(() => {
           language: request.language ?? 'en',
           question: request.question ?? '',
           history: request.history ?? [],
+          totalComments: request.totalComments,
           comments: [],
           createdAt: Date.now(),
         });
@@ -146,12 +148,14 @@ export default defineBackground(() => {
               upload.question,
               upload.history,
               upload.language,
+              upload.totalComments,
             ).then((answer) => ({ ok: true as const, answer }))
           : performSummaryFetch(
               upload.comments,
               upload.videoId,
               upload.videoTitle,
               upload.language,
+              upload.totalComments,
             ).then((summary) => ({ ok: true as const, summary }));
       void run
         .then(sendResponse)

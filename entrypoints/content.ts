@@ -1257,6 +1257,7 @@ export default defineContentScript({
       videoId: string;
       text: string;
       commentCount: number;
+      usedComments?: number;
       generatedAt: string;
       model?: string;
     }) => {
@@ -1296,6 +1297,7 @@ export default defineContentScript({
           videoId: activeVideoId,
           text: result.text,
           commentCount: result.commentCount,
+          usedComments: result.usedComments,
           generatedAt: new Date().toISOString(),
           model: result.model,
           language: replyLanguage,

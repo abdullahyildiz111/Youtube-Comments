@@ -304,6 +304,14 @@ function capturedCount(snapshot: CommentsSnapshot): number {
   return snapshot.capturedCount ?? snapshot.comments.length;
 }
 
+// "5,000", or "812 / 5,000" when the thread was too large to send whole.
+function summaryCommentCount(summary: SavedSummary, language: string): string {
+  const total = summary.commentCount.toLocaleString(language);
+  return typeof summary.usedComments === 'number' && summary.usedComments < summary.commentCount
+    ? `${summary.usedComments.toLocaleString(language)} / ${total}`
+    : total;
+}
+
 function listedThreadCount(
   snapshot: CommentsSnapshot,
   order: CommentSortOrder,
@@ -2073,7 +2081,7 @@ function App() {
                               ? summaryState.message
                               : ''
                             : fill(copy.basedOn, {
-                                count: shownSummary.commentCount.toLocaleString(replyLanguage),
+                                count: summaryCommentCount(shownSummary, replyLanguage),
                               })}
                           {!summaryUpdating &&
                             shownSummary.language &&
