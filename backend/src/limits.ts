@@ -24,17 +24,23 @@ export class MinuteLimiter {
   }
 }
 
-/** Counts per UTC day. Held in memory, so a restart starts the day again. */
-export class DailyCounter {
-  private day = '';
+// How much of an ISO date names the period.
+const PERIODS = { day: 10, month: 7 };
+
+/** Counts per UTC day or month. Held in memory, so a restart starts again. */
+export class UsageCounter {
+  private period = '';
   private readonly counts = new Map<string, number>();
 
-  constructor(private readonly limit: number) {}
+  constructor(
+    private readonly limit: number,
+    private readonly per: keyof typeof PERIODS = 'day',
+  ) {}
 
   private roll(now: number): void {
-    const today = new Date(now).toISOString().slice(0, 10);
-    if (today === this.day) return;
-    this.day = today;
+    const period = new Date(now).toISOString().slice(0, PERIODS[this.per]);
+    if (period === this.period) return;
+    this.period = period;
     this.counts.clear();
   }
 

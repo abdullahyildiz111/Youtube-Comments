@@ -31,7 +31,7 @@ to "YouTube" in the title, end it with "for YouTube™".
 > It summarizes the comments, not the video itself.
 >
 > FREE
-> Loading, sorting, searching and exporting are free and need no account. Sign in with Google to get 3 AI summaries and 5 questions a month.
+> Loading, sorting, searching and exporting are free and need no account. Your first 3 AI summaries need no account either. Sign in with Google to get 3 AI summaries and 5 questions every month.
 >
 > PAID PLAN
 > $7.99 a month for 200 AI summaries and questions, and automatic summaries when you open a video. Cancel any time. 14-day refund.
@@ -59,7 +59,7 @@ to "YouTube" in the title, end it with "for YouTube™".
 **Why each permission is needed**
 
 - `storage`: Keeps settings, the sign-in, and recent summaries and conversations in the browser.
-- `identity`: Opens the Google sign-in window for people who want AI summaries.
+- `identity`: Opens the Google sign-in window for people who want to keep using the AI.
 - Access to `youtube.com`: Reads the comments of the open video, and loads the rest from YouTube.
 - Access to our server: Sends comments for a summary or answer when the person asks, and checks their plan.
 
@@ -84,7 +84,7 @@ Then tick all three promises: not sold, not used for anything else, not used for
 
 ## For the reviewers (test instructions)
 
-> Open any YouTube video with comments and click the extension. Agree to the data notice, then choose "Load all comments". Search and export need no account. For AI summaries, sign in with any Google account; it gets 3 summaries and 5 questions.
+> Open any YouTube video with comments and click the extension. Agree to the data notice, then choose "Load all comments". Search and export need no account. "Summarize all comments" works 3 times without an account. For questions and more summaries, sign in with any Google account; it gets 3 summaries and 5 questions.
 
 ## After the first upload
 

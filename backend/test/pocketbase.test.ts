@@ -256,13 +256,47 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal((await send('POST', `${api}/auth/start`, elsewhere)).status, 400);
   });
 
-  it('refuses AI requests without a valid sign-in', async () => {
+  it('refuses AI requests with a sign-in that is not valid, and questions without one', async () => {
     const api = await startApi();
-    for (const token of ['', 'nonsense', serviceToken]) {
-      const reply = await summarize(api, token);
+    for (const reply of [
+      await summarize(api, 'nonsense'),
+      await summarize(api, serviceToken),
+      await ask(api, ''),
+    ]) {
       assert.equal(reply.status, 401);
       assert.equal(reply.body.code, 'SIGN_IN');
     }
+  });
+
+  it('gives an address a few summaries without a sign-in, and an account its own on top', async () => {
+    const api = await startApi({ guestSummariesPerAddress: 2 });
+    geminiFails = true;
+    assert.equal((await summarize(api, '')).status, 502, 'a failed one does not count');
+    geminiFails = false;
+    const together = await Promise.all(Array.from({ length: 5 }, () => summarize(api, '')));
+    assert.deepEqual(together.map(({ status }) => status).sort(), [200, 200, 401, 401, 401]);
+    assert.equal(together.find(({ status }) => status === 401)!.body.code, 'SIGN_IN');
+    assert.equal(together.find(({ status }) => status === 200)!.body.account, undefined);
+
+    const { token } = (await signIn(api, 'hedy')).body;
+    assert.equal((await summarize(api, token)).body.account.used.summaries, 1);
+  });
+
+  it('keeps half of the AI for people with an account', async () => {
+    const calls = await startApi({ dailyAiCallLimit: 2 });
+    assert.equal((await summarize(calls, '')).status, 200);
+    assert.equal((await summarize(calls, '')).status, 401);
+    const { token } = (await signIn(calls, 'alan')).body;
+    assert.equal((await summarize(calls, token)).status, 200);
+
+    await sleep(200);
+    const spent = (
+      (await send('GET', `${pocketBaseUrl}/api/collections/ai_spend/records`, undefined, serviceToken)).body
+        .items as Array<{ micro_usd: number }>
+    )[0]!.micro_usd;
+    // Just over half of this budget is gone.
+    const money = await startApi({ monthlyAiBudgetUsd: (spent * 1.9) / 1_000_000 });
+    assert.equal((await summarize(money, '')).body.code, 'SIGN_IN');
   });
 
   it('holds the free limits, also when requests arrive together or the API restarts', async () => {
@@ -474,6 +508,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   it('answers 503, not a free pass, when PocketBase is down', async () => {
     const api = await startApi({ pocketBaseUrl: 'http://127.0.0.1:9' });
     assert.equal((await summarize(api, 'anything')).status, 503);
+    assert.equal((await summarize(api, '')).status, 503);
     assert.equal((await send('GET', `${api}/account`)).status, 503);
   });
 });

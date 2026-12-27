@@ -43,6 +43,12 @@ export class MonthlyBudget {
     };
   }
 
+  /** Whether less than this part of the month's money is gone. */
+  async isBelow(share: number): Promise<boolean> {
+    await this.openMonth();
+    return this.spent + this.reserved < this.limitMicroUsd * share;
+  }
+
   private async openMonth(): Promise<void> {
     const month = monthKey();
     if (month === this.month) return;

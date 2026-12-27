@@ -1,4 +1,5 @@
 import {
+  countGuestSummary,
   forgetToken,
   readAccount,
   saveAccountStatus,
@@ -186,6 +187,7 @@ export async function performSummaryFetch(
     ) {
       throw new Error('The summary service returned an invalid response.');
     }
+    if (!token) await countGuestSummary();
 
     return {
       text: payload.summary.trim(),

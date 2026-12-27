@@ -32,9 +32,13 @@ import {
 import {
   ACCOUNT_KEY,
   ACCOUNT_MESSAGE,
+  GUEST_KEY,
+  GUEST_SUMMARIES,
+  isUsedUp,
   mayAutoSummarize,
   needsUpgrade,
   readAccount,
+  readGuestSummaries,
   type AccountMessage,
   type AccountReply,
   type AccountState,
@@ -66,14 +70,31 @@ import {
   fill,
   languageName,
   localizeMessage,
+  textDirection,
   UiTextProvider,
   useUiText,
   uiText,
   type UiCopy,
 } from '@/lib/ui-text';
-import { AccountMenu } from './AccountMenu';
+import { AccountMenu, resetNote, usageMeters } from './AccountMenu';
 import { ChatPanel } from './ChatPanel';
+import {
+  CommentIcon,
+  DownloadIcon,
+  EarthIcon,
+  HeartIcon,
+  PinIcon,
+  RefreshIcon,
+  SearchIcon,
+  SortIcon,
+  SparklesIcon,
+  ThumbUpIcon,
+  VerifiedIcon,
+  WindowIcon,
+} from './icons';
 import { ResizeHandle } from './ResizeHandle';
+import { GoogleSignIn } from './SignIn';
+import { AmbientGlow, VideoCard, capturedCount } from './VideoCard';
 import {
   OPEN_DETACHED_MESSAGE,
   POPUP_RETARGET_MESSAGE,
@@ -176,46 +197,6 @@ type SummaryState =
   | { kind: 'success'; value: SavedSummary }
   | { kind: 'error'; message: string };
 
-function RefreshIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M19.7 7.3A9 9 0 1 0 21 12h-2a7 7 0 1 1-2.05-4.95L14 10h7V3l-1.3 1.3v3Z" />
-    </svg>
-  );
-}
-
-function WindowIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M14 3h7v7h-2V6.41l-5.3 5.3-1.4-1.42L17.59 5H14V3ZM5 5h6v2H7v10h10v-4h2v6H5V5Z" />
-    </svg>
-  );
-}
-
-function EarthIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2a10 10 0 1 0 .01 20.01A10 10 0 0 0 12 2Zm-1 17.93C7.05 19.44 4 16.08 4 12c0-.62.08-1.21.21-1.79L9 15v1a2 2 0 0 0 2 2v1.93Zm6.9-2.54A2.01 2.01 0 0 0 17 16h-1v-3a1 1 0 0 0-1-1H8v-2h2a1 1 0 0 0 1-1V7h2a2 2 0 0 0 2-2v-.41A8 8 0 0 1 20 12a7.96 7.96 0 0 1-2.1 5.39Z" />
-    </svg>
-  );
-}
-
-function CommentIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5.4 3.6A1 1 0 0 1 2 20.77V5a2 2 0 0 1 2-2Zm0 2v13.9L8.4 16H20V5H4Zm3 3h10v2H7V8Zm0 4h7v2H7v-2Z" />
-    </svg>
-  );
-}
-
-function SortIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M21 5H3a1 1 0 000 2h18a1 1 0 100-2Zm-6 6H3a1 1 0 000 2h12a1 1 0 000-2Zm-6 6H3a1 1 0 000 2h6a1 1 0 000-2Z" />
-    </svg>
-  );
-}
-
 function CommentSortMenu({
   value,
   onChange,
@@ -294,38 +275,6 @@ function CommentSortMenu({
   );
 }
 
-function SparklesIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m12 2 1.45 4.55L18 8l-4.55 1.45L12 14l-1.45-4.55L6 8l4.55-1.45L12 2Zm6 10 .95 3.05L22 16l-3.05.95L18 20l-.95-3.05L14 16l3.05-.95L18 12ZM5 13l1.2 3.8L10 18l-3.8 1.2L5 23l-1.2-3.8L0 18l3.8-1.2L5 13Z" />
-    </svg>
-  );
-}
-
-function statusLabel(
-  status: CommentsSnapshot['status'],
-  copy: ReturnType<typeof uiText>,
-): string {
-  switch (status) {
-    case 'ready':
-      return copy.collectingLive;
-    case 'loading-all':
-      return copy.loadingAllStatus;
-    case 'loading':
-      return copy.youtubeLoading;
-    case 'no-comments':
-      return copy.noCommentsFound;
-    case 'waiting-for-comments':
-      return copy.waitingForComments;
-    default:
-      return copy.openAVideo;
-  }
-}
-
-function capturedCount(snapshot: CommentsSnapshot): number {
-  return snapshot.capturedCount ?? snapshot.comments.length;
-}
-
 // Says so when the thread was too large to send whole.
 function summaryBasis(summary: SavedSummary, copy: UiCopy, language: string): string {
   const total = summary.commentCount.toLocaleString(language);
@@ -349,38 +298,6 @@ function repliesLabel(thread: CommentThread, copy: ReturnType<typeof uiText>): s
   // in that mode and includes those replies when spam is shown.
   const count = String(thread.replies.length);
   return count === '1' ? copy.oneReply : fill(copy.manyReplies, { count });
-}
-
-function PinIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M16 3v2h-1v6l2 2v2h-5v5l-1 1-1-1v-5H5v-2l2-2V5H6V3h10Z" />
-    </svg>
-  );
-}
-
-function VerifiedIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.4 14.6L6.4 12.4l1.4-1.4 2.8 2.8 5.6-5.6 1.4 1.4-7 7Z" />
-    </svg>
-  );
-}
-
-function HeartIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35Z" />
-    </svg>
-  );
-}
-
-function ThumbUpIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M2 21h2.5V9H2v12Zm19.8-9.1c.13-.26.2-.55.2-.85V10c0-1.1-.9-2-2-2h-5.6l.94-4.5a1 1 0 0 0-.26-.9L14 1.5 7.6 7.9c-.38.38-.6.9-.6 1.44V19c0 1.1.9 2 2 2h8.2c.78 0 1.47-.45 1.79-1.14L21.8 11.9Z" />
-    </svg>
-  );
 }
 
 function highlightMatch(text: string, query: string) {
@@ -434,11 +351,11 @@ function CommentCard({
         {comment.isPinned && (
           <div className="pinned-row">
             <PinIcon />
-            <span>{comment.pinnedLabel || copy.pinned}</span>
+            <span dir="auto">{comment.pinnedLabel || copy.pinned}</span>
           </div>
         )}
         <div className="comment-meta">
-          <strong className={comment.isChannelOwner ? 'is-owner' : undefined}>
+          <strong dir="auto" className={comment.isChannelOwner ? 'is-owner' : undefined}>
             {highlightMatch(comment.author, query)}
           </strong>
           {comment.isVerified && (
@@ -446,9 +363,9 @@ function CommentCard({
               <VerifiedIcon />
             </span>
           )}
-          {comment.publishedAt && <span>{comment.publishedAt}</span>}
+          {comment.publishedAt && <span dir="auto">{comment.publishedAt}</span>}
         </div>
-        <p>{highlightMatch(comment.text, query)}</p>
+        <p dir="auto">{highlightMatch(comment.text, query)}</p>
         <div className="comment-stats">
           <span className="stat-likes">
             <ThumbUpIcon />
@@ -573,6 +490,7 @@ function CommentSearchField({
 
   return (
     <label className="comment-search" ref={labelRef}>
+      <SearchIcon />
       <input
         type="search"
         placeholder={copy.searchPlaceholder}
@@ -865,15 +783,8 @@ function CommentsPane({
     <section className="comments-section">
       <div className="section-heading">
         <div>
-          <div className="section-title-row">
-            <h2>{snapshot.fetchedAll ? copy.loadedComments : copy.capturedComments}</h2>
-            <CommentSortMenu
-              value={sortOrder}
-              onChange={onSortChange}
-              disabled={isLoadingAll}
-            />
-          </div>
-          <p>
+          <h2>{snapshot.fetchedAll ? copy.loadedComments : copy.capturedComments}</h2>
+          <p className="note">
             {searchLoading && searchHits.length === 0
               ? copy.searching
               : searchQuery
@@ -889,68 +800,59 @@ function CommentsPane({
                         time: formatCapturedAt(snapshot.capturedAt, language) ?? '',
                       })
                     : copy.updatesAsLoad}
+            {!showSpam && !filterUnavailable && snapshot.fetchedAll && snapshot.filteredCount > 0
+              ? ` • ${fill(copy.spamHidden, {
+                  count: snapshot.filteredCount.toLocaleString(language),
+                })}`
+              : ''}
           </p>
         </div>
-        <div className="section-actions">
-          <div className="filter-control">
-            <label
-              className={`auto-switch filter-switch${filterUnavailable ? ' is-unavailable' : ''}`}
-              title={filterUnavailable ? copy.showSpamUnavailable : copy.showSpamTitle}
-            >
-              <span>{copy.showSpam}</span>
-              <input
-                type="checkbox"
-                checked={showSpam}
-                disabled={filterUnavailable}
-                onChange={onToggleShowSpam}
-              />
-              <span className="switch-track" />
-            </label>
-            <p className="filter-count">
-              {!showSpam &&
-              !filterUnavailable &&
-              snapshot.fetchedAll &&
-              snapshot.filteredCount > 0
-                ? fill(copy.spamHidden, {
-                    count: snapshot.filteredCount.toLocaleString(language),
-                  })
-                : ''}
-            </p>
-          </div>
-        </div>
+        <CommentSortMenu value={sortOrder} onChange={onSortChange} disabled={isLoadingAll} />
       </div>
-      {threadError && <p className="thread-error">{threadError}</p>}
+      {threadError && (
+        <p className="notice-error" role="alert">
+          {threadError}
+        </p>
+      )}
 
-      <div className="comment-toolbar">
-        <div className="toolbar-actions">
-          <CommentSearchField onQuery={publishQuery} />
-          <button
-            type="button"
-            className="toolbar-button"
-            onClick={() => onExport('csv')}
-            disabled={isLoadingAll || exportKind !== null}
-            title={copy.exportCsvTitle}
-          >
-            {exportKind === 'csv' ? copy.exporting : copy.exportCsv}
-          </button>
-          <button
-            type="button"
-            className="toolbar-button"
-            onClick={() => onExport('pdf')}
-            disabled={isLoadingAll || exportKind !== null}
-            title={copy.exportPdfTitle}
-          >
-            {exportKind === 'pdf' ? copy.exporting : copy.exportPdf}
-          </button>
-          <button
-            type="button"
-            className="toolbar-button"
-            onClick={onLoadAll}
-            disabled={isBusy}
-          >
-            {isLoadingAll ? copy.loadingShort : copy.loadAll}
-          </button>
-        </div>
+      <CommentSearchField onQuery={publishQuery} />
+      <div className="comment-tools">
+        <button
+          type="button"
+          className="chip"
+          onClick={() => onExport('csv')}
+          disabled={isLoadingAll || exportKind !== null}
+          title={copy.exportCsvTitle}
+        >
+          <DownloadIcon />
+          {exportKind === 'csv' ? copy.exporting : 'CSV'}
+        </button>
+        <button
+          type="button"
+          className="chip"
+          onClick={() => onExport('pdf')}
+          disabled={isLoadingAll || exportKind !== null}
+          title={copy.exportPdfTitle}
+        >
+          <DownloadIcon />
+          {exportKind === 'pdf' ? copy.exporting : 'PDF'}
+        </button>
+        <button type="button" className="chip" onClick={onLoadAll} disabled={isBusy}>
+          {isLoadingAll ? copy.loadingShort : copy.loadAll}
+        </button>
+        <label
+          className={`switch-row${filterUnavailable ? ' is-unavailable' : ''}`}
+          title={filterUnavailable ? copy.showSpamUnavailable : copy.showSpamTitle}
+        >
+          <span>{copy.showSpam}</span>
+          <input
+            type="checkbox"
+            checked={showSpam}
+            disabled={filterUnavailable}
+            onChange={onToggleShowSpam}
+          />
+          <span className="switch-track" />
+        </label>
       </div>
 
       <div className="comment-list" ref={listRef}>
@@ -1000,6 +902,9 @@ function App() {
   const autoAllowed = mayAutoSummarize(account);
   const autoSummarize = autoSwitchedOn && autoAllowed;
   const signedOut = account?.kind === 'signed-out';
+  const [guestUsed, setGuestUsed] = useState(0);
+  const guestLeft = Math.max(0, GUEST_SUMMARIES - guestUsed);
+  const mustSignIn = signedOut && guestLeft === 0;
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -1077,6 +982,7 @@ function App() {
       setReplyLanguage(language);
     });
     void readAccount().then(setAccount);
+    void readGuestSummaries().then(setGuestUsed);
     const refreshAccount = () => void sendAccountAction('refresh');
     refreshAccount();
     // People come back to this window after paying in another one.
@@ -1140,6 +1046,8 @@ function App() {
       if (ACCOUNT_KEY in changes) {
         setAccount(changes[ACCOUNT_KEY]?.newValue as AccountState | undefined);
       }
+
+      if (GUEST_KEY in changes) void readGuestSummaries().then(setGuestUsed);
 
       if (SUMMARY_CACHE_KEY in changes) {
         const cache = changes[SUMMARY_CACHE_KEY]?.newValue;
@@ -1254,7 +1162,7 @@ function App() {
 
     if (snapshot.autoPhase === 'fetching') {
       const count = snapshot.loadAllCount ?? capturedCount(snapshot);
-      const message = fill(copy.loadingCount, { count });
+      const message = fill(copy.loadingCount, { count: count.toLocaleString(replyLanguage) });
       if (
         summaryState.kind !== 'working' ||
         summaryState.message !== message ||
@@ -1267,7 +1175,7 @@ function App() {
 
     if (snapshot.autoPhase === 'summarizing') {
       const message = fill(copy.sendingComments, {
-        count: capturedCount(snapshot),
+        count: capturedCount(snapshot).toLocaleString(replyLanguage),
       });
       if (
         summaryState.kind !== 'working' ||
@@ -1281,7 +1189,7 @@ function App() {
 
     if (summaryState.kind === 'working' && snapshot.status === 'loading-all') {
       const count = snapshot.loadAllCount ?? capturedCount(snapshot);
-      const message = fill(copy.loadingCount, { count });
+      const message = fill(copy.loadingCount, { count: count.toLocaleString(replyLanguage) });
       if (summaryState.message !== message || summaryState.phase !== 'loading-all') {
         setSummaryState({
           kind: 'working',
@@ -1417,7 +1325,7 @@ function App() {
     const requestedLanguage = replyLanguageRef.current;
     setSummaryState({
       kind: 'working',
-      message: fill(copy.sendingComments, { count }),
+      message: fill(copy.sendingComments, { count: count.toLocaleString(requestedLanguage) }),
       phase: 'sending',
       previous,
     });
@@ -1913,6 +1821,26 @@ function App() {
   const summaryUpdating = summaryState.kind === 'working' && Boolean(shownSummary);
   const commentsDisabled =
     state.kind === 'ready' && state.snapshot.status === 'no-comments';
+  const signIn = {
+    busy: accountBusy,
+    error: accountError,
+    onSignIn: () => void runAccountAction('sign-in'),
+  };
+  const asksToSignIn =
+    (summaryState.kind === 'idle' && mustSignIn) ||
+    (summaryState.kind === 'error' &&
+      signedOut &&
+      (mustSignIn || summaryState.message === copy.signInRequired));
+  const noSummariesLeft = isUsedUp(account, 'summaries');
+  const noQuestionsLeft = isUsedUp(account, 'questions');
+  const allowance =
+    account?.kind === 'signed-in'
+      ? usageMeters(account.status, copy)[0]?.text
+      : !signedOut
+        ? undefined
+        : mustSignIn
+          ? copy.guestUsedUp
+          : fill(copy.guestLeft, { left: guestLeft, limit: GUEST_SUMMARIES });
   const renderEmptyState = (
     title: string,
     description: string,
@@ -1934,14 +1862,15 @@ function App() {
 
   return (
     <UiTextProvider language={replyLanguage}>
-    <div className="app-shell" lang={replyLanguage}>
+    <div className="app-shell" lang={replyLanguage} dir={textDirection(replyLanguage)}>
+      {state.kind === 'ready' && state.snapshot.videoId && (
+        <AmbientGlow videoId={state.snapshot.videoId} />
+      )}
       <header className="app-header">
-        <div className="brand-mark">
+        <span className="brand-mark">
           <CommentIcon />
-        </div>
-        <div className="brand-copy">
-          <h1>Comment Summary</h1>
-        </div>
+        </span>
+        <h1>Comment Summary</h1>
         <div className="language-anchor" ref={languageAnchorRef}>
           <button
             type="button"
@@ -1955,7 +1884,8 @@ function App() {
             <EarthIcon />
           </button>
           {languageOpen && (
-            <ul className="language-menu" role="listbox" aria-label={copy.languageMenu}>
+            <div className="popover language-menu">
+            <ul role="listbox" aria-label={copy.languageMenu}>
               {[...REPLY_LANGUAGES]
                 .sort((first, second) =>
                   first.label.localeCompare(second.label, 'en', {
@@ -1980,33 +1910,9 @@ function App() {
                 </li>
               ))}
             </ul>
+            </div>
           )}
         </div>
-        {account && account.kind !== 'off' && (
-          <AccountMenu
-            account={account}
-            busy={accountBusy}
-            error={accountError}
-            onAction={(action) => void runAccountAction(action)}
-          />
-        )}
-        <label
-          className={`auto-switch${autoAllowed ? '' : ' is-locked'}`}
-          title={autoAllowed ? copy.autoTitle : copy.autoNeedsPlan}
-        >
-          <span>{copy.auto}</span>
-          <input
-            type="checkbox"
-            checked={autoSummarize}
-            disabled={!autoAllowed}
-            onChange={() => {
-              const next = !autoSummarize;
-              setAutoSwitchedOn(next);
-              void setAutoSummarizeEnabled(next);
-            }}
-          />
-          <span className="switch-track" />
-        </label>
         {!isDetachedPopup() && (
           <button
             type="button"
@@ -2027,6 +1933,14 @@ function App() {
         >
           <RefreshIcon />
         </button>
+        {account && account.kind !== 'off' && (
+          <AccountMenu
+            account={account}
+            busy={accountBusy}
+            error={accountError}
+            onAction={(action) => void runAccountAction(action)}
+          />
+        )}
       </header>
 
       <main>
@@ -2045,44 +1959,7 @@ function App() {
 
         {state.kind === 'ready' && (
           <>
-            <section className="video-card">
-              <div className={`status status-${state.snapshot.status}`}>
-                <span className="status-dot" />
-                {statusLabel(state.snapshot.status, copy)}
-              </div>
-              <h2>{state.snapshot.videoTitle || copy.youtubeVideo}</h2>
-              {state.snapshot.channelName && (
-                <p className="channel-name">{state.snapshot.channelName}</p>
-              )}
-
-              <div
-                className="metrics"
-                title={copy.countTooltip}
-              >
-                <div>
-                  <strong>
-                    {isLoadingAll
-                      ? (state.snapshot.loadAllCount ??
-                        capturedCount(state.snapshot))
-                      : capturedCount(state.snapshot)}
-                  </strong>
-                  <span>
-                    {isLoadingAll
-                      ? copy.metricLoading
-                      : state.snapshot.fetchedAll
-                        ? copy.metricLoaded
-                        : copy.metricCaptured}
-                  </span>
-                </div>
-                <div className="metric-divider" />
-                <div>
-                  <strong className="total-label">
-                    {state.snapshot.totalCommentsLabel || '—'}
-                  </strong>
-                  <span>{copy.listedByYouTube}</span>
-                </div>
-              </div>
-            </section>
+            <VideoCard snapshot={state.snapshot} />
 
             {commentsDisabled &&
               renderEmptyState(copy.commentsUnavailable, copy.commentsDisabledHint)}
@@ -2090,97 +1967,102 @@ function App() {
             {!commentsDisabled && (
               <>
                 <section className="summary-card">
-                  <div className="summary-heading">
-                    <div className="summary-title">
-                      <span className="summary-icon">
-                        <SparklesIcon />
-                      </span>
-                      <div>
-                        <h2>{copy.aiSummary}</h2>
-                        <p>{copy.aiSummaryHint}</p>
-                      </div>
-                    </div>
-                    <span className="ai-badge">{copy.cloudAi}</span>
-                  </div>
+                  <h2>
+                    <SparklesIcon />
+                    {copy.aiSummary}
+                  </h2>
 
-                  {summaryState.kind === 'idle' && signedOut && (
-                    <div className="summary-intro">
-                      <p>{copy.signInForAi}</p>
-                      <button
-                        className="summary-button"
-                        onClick={() => void runAccountAction('sign-in')}
-                        disabled={accountBusy}
-                      >
-                        {copy.signInWithGoogle}
-                      </button>
-                      {accountError && <small className="account-error">{accountError}</small>}
-                    </div>
-                  )}
-
-                  {summaryState.kind === 'idle' && !signedOut && (
-                    <div className="summary-intro">
+                  {summaryState.kind === 'idle' && mustSignIn && (
+                    <>
                       <p>
-                        {autoSummarize
-                          ? copy.autoSummarizeOn
-                          : copy.summarizeIntro}
+                        <strong>{copy.guestUsedUp}</strong> {copy.signInForAi}
                       </p>
-                      <button
-                        className="summary-button"
-                        onClick={summarizeAllComments}
-                        disabled={isBusy}
-                      >
-                        <SparklesIcon />
-                        {autoSummarize ? copy.summarizeNow : copy.summarizeAll}
-                      </button>
-                      <small>{copy.privacyNote}</small>
-                    </div>
+                      <GoogleSignIn {...signIn} />
+                    </>
                   )}
 
-                  {summaryState.kind === 'working' && !summaryState.previous && (
-                    <div
-                      className="summary-working"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      <span className="summary-spinner" />
-                      <div>
-                        <strong>{summaryState.message}</strong>
-                        <span>
-                          {summaryState.phase === 'loading-all'
-                            ? copy.keepPopupOpen
-                            : isLoadingAll ||
-                                (state.kind === 'ready' &&
-                                  (state.snapshot.autoPhase === 'fetching' ||
-                                    state.snapshot.autoPhase === 'summarizing'))
-                              ? copy.runsInTab
-                              : copy.takesSeconds}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {summaryState.kind === 'error' && (
-                    <div className="summary-error" role="alert">
-                      <p>{summaryState.message}</p>
-                      <div className="summary-error-actions">
-                        {signedOut ? (
+                  {summaryState.kind === 'idle' &&
+                    noSummariesLeft &&
+                    account?.kind === 'signed-in' && (
+                      <>
+                        <p>
+                          <strong>
+                            {account.status.limits.total === undefined
+                              ? copy.allSummariesUsed
+                              : copy.allActionsUsed}
+                          </strong>{' '}
+                          {resetNote(account.status, copy, replyLanguage)}
+                        </p>
+                        {needsUpgrade(account, 'summaries') && (
                           <button
-                            className="secondary-button"
-                            onClick={() => void runAccountAction('sign-in')}
-                            disabled={accountBusy}
-                          >
-                            {copy.signInWithGoogle}
-                          </button>
-                        ) : needsUpgrade(account, 'summaries') ? (
-                          <button
-                            className="secondary-button"
+                            type="button"
+                            className="primary-button"
                             onClick={() => void runAccountAction('checkout')}
                             disabled={accountBusy}
                           >
                             {copy.upgrade}
                           </button>
-                        ) : (
+                        )}
+                      </>
+                    )}
+
+                  {summaryState.kind === 'idle' && !mustSignIn && !noSummariesLeft && (
+                    <>
+                      <p>{autoSummarize ? copy.autoSummarizeOn : copy.summarizeIntro}</p>
+                      <button
+                        type="button"
+                        className="summary-button"
+                        onClick={summarizeAllComments}
+                        disabled={isBusy}
+                      >
+                        {autoSummarize ? copy.summarizeNow : copy.summarizeAll}
+                      </button>
+                      {allowance && <p className="allowance">{allowance}</p>}
+                      <p className="note">{copy.privacyNote}</p>
+                    </>
+                  )}
+
+                  {summaryState.kind === 'working' && !summaryState.previous && (
+                    <div className="summary-working" role="status" aria-live="polite">
+                      <div className="skeleton" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                        <span />
+                      </div>
+                      <strong>{summaryState.message}</strong>
+                      <p className="note">
+                        {summaryState.phase === 'loading-all'
+                          ? copy.keepPopupOpen
+                          : isLoadingAll ||
+                              state.snapshot.autoPhase === 'fetching' ||
+                              state.snapshot.autoPhase === 'summarizing'
+                            ? copy.runsInTab
+                            : copy.takesSeconds}
+                      </p>
+                    </div>
+                  )}
+
+                  {summaryState.kind === 'error' && (
+                    <>
+                      <p className="notice-error" role="alert">
+                        {summaryState.message}
+                      </p>
+                      {asksToSignIn ? (
+                        <GoogleSignIn {...signIn} />
+                      ) : needsUpgrade(account, 'summaries') ? (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={() => void runAccountAction('checkout')}
+                          disabled={accountBusy}
+                        >
+                          {copy.upgrade}
+                        </button>
+                      ) : (
+                        !noSummariesLeft && (
                           <button
+                            type="button"
                             className="secondary-button"
                             onClick={
                               capturedCount(state.snapshot) > 0
@@ -2191,16 +2073,18 @@ function App() {
                           >
                             {copy.tryAgain}
                           </button>
-                        )}
-                      </div>
-                    </div>
+                        )
+                      )}
+                    </>
                   )}
 
-                  {(shownSummary) && (
+                  {shownSummary && (
                     <div className={`summary-result${summaryUpdating ? ' is-updating' : ''}`}>
-                      <p className="summary-text">{shownSummary.text}</p>
-                      <div className="summary-result-footer">
-                        <span>
+                      <p className="summary-text" dir="auto">
+                        {shownSummary.text}
+                      </p>
+                      <div className="summary-meta">
+                        <p className="note">
                           {summaryUpdating
                             ? summaryState.kind === 'working'
                               ? summaryState.message
@@ -2210,9 +2094,6 @@ function App() {
                             shownSummary.language &&
                             ` • ${languageName(shownSummary.language, replyLanguage)}`}
                           {!summaryUpdating &&
-                            shownSummary.model &&
-                            ` • ${shownSummary.model}`}
-                          {!summaryUpdating &&
                             state.snapshot.fetchedAll &&
                             capturedCount(state.snapshot) > loadedCommentsAt(shownSummary) &&
                             ` • ${copy.newComments}`}
@@ -2221,67 +2102,101 @@ function App() {
                             ` • ${fill(copy.cappedAt, {
                               count: capturedCount(state.snapshot).toLocaleString(replyLanguage),
                             })}`}
-                        </span>
+                        </p>
                         <button
-                          className="text-button"
+                          type="button"
+                          className="chip"
                           onClick={summarizeAllComments}
-                          disabled={isBusy || signedOut || capturedCount(state.snapshot) === 0}
+                          disabled={
+                            isBusy ||
+                            mustSignIn ||
+                            noSummariesLeft ||
+                            capturedCount(state.snapshot) === 0
+                          }
                           title={copy.updateTitle}
                         >
-                          {summaryUpdating && <span className="summary-spinner is-inline" />}
+                          {summaryUpdating && <span className="spinner is-inline" />}
                           {copy.update}
                         </button>
                       </div>
+                      {allowance && (signedOut || noSummariesLeft) && (
+                        <p className="allowance">{allowance}</p>
+                      )}
                     </div>
+                  )}
+
+                  {account && !signedOut && (
+                    <label
+                      className={`switch-row auto-row${autoAllowed ? '' : ' is-unavailable'}`}
+                    >
+                      <span>
+                        {copy.autoTitle}
+                        {!autoAllowed && <span className="note">{copy.autoNeedsPlan}</span>}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={autoSummarize}
+                        disabled={!autoAllowed}
+                        onChange={() => {
+                          const next = !autoSummarize;
+                          setAutoSwitchedOn(next);
+                          void setAutoSummarizeEnabled(next);
+                        }}
+                      />
+                      <span className="switch-track" />
+                    </label>
                   )}
                 </section>
 
-                <ChatPanel
-                  disabled={
-                    signedOut ||
-                    capturedCount(state.snapshot) === 0 ||
-                    (summaryState.kind === 'working' && !summaryState.previous) ||
-                    isLoadingAll
-                  }
-                  disabledReason={
-                    signedOut
-                      ? copy.signInRequired
-                      : capturedCount(state.snapshot) === 0
-                      ? copy.loadCommentsFirst
-                      : isLoadingAll ||
-                          (summaryState.kind === 'working' && !summaryState.previous)
-                        ? copy.waitUntilLoaded
-                        : ''
-                  }
-                  sending={chatSending}
-                  error={chatError}
-                  onUpgrade={
-                    needsUpgrade(account, 'questions')
-                      ? () => void runAccountAction('checkout')
-                      : undefined
-                  }
-                  messages={chatMessages}
-                  onSend={(question) => void sendChatQuestion(question)}
-                  onClear={clearChat}
-                />
+                {!asksToSignIn && (
+                  <ChatPanel
+                    disabled={
+                      noQuestionsLeft ||
+                      capturedCount(state.snapshot) === 0 ||
+                      (summaryState.kind === 'working' && !summaryState.previous) ||
+                      isLoadingAll
+                    }
+                    disabledReason={
+                      noQuestionsLeft
+                        ? copy.allQuestionsUsed
+                        : capturedCount(state.snapshot) === 0
+                          ? copy.loadCommentsFirst
+                          : copy.waitUntilLoaded
+                    }
+                    sending={chatSending}
+                    error={chatError}
+                    onUpgrade={
+                      needsUpgrade(account, 'questions')
+                        ? () => void runAccountAction('checkout')
+                        : undefined
+                    }
+                    signIn={signedOut ? signIn : undefined}
+                    messages={chatMessages}
+                    onSend={(question) => void sendChatQuestion(question)}
+                    onClear={clearChat}
+                  />
+                )}
 
                 {capturedCount(state.snapshot) === 0 && !isLoadingAll && (
-                  <section className="empty-state">
-                    <div className="empty-icon">
-                      <CommentIcon />
-                    </div>
+                  <section className="load-card">
                     <h2>{copy.loadWithoutScrolling}</h2>
                     <p>{copy.loadWithoutScrollingHint}</p>
-                    {threadError && <p className="thread-error">{threadError}</p>}
-                    <div className="empty-actions">
+                    {threadError && (
+                      <p className="notice-error" role="alert">
+                        {threadError}
+                      </p>
+                    )}
+                    <div className="load-actions">
                       <button
-                        className="primary-button"
+                        type="button"
+                        className="secondary-button"
                         onClick={handleLoadAll}
                         disabled={isBusy}
                       >
                         {copy.loadAllComments}
                       </button>
                       <button
+                        type="button"
                         className="text-button"
                         onClick={jumpToComments}
                         disabled={isBusy}
@@ -2319,11 +2234,6 @@ function App() {
         )}
       </main>
 
-      <footer>
-        <span>{copy.footerSummaries}</span>
-        <span className="footer-dot">•</span>
-        <span>{copy.footerAsk}</span>
-      </footer>
       <ResizeHandle />
     </div>
     </UiTextProvider>

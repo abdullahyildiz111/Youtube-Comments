@@ -3,6 +3,11 @@ import { getBackendUrl } from '@/lib/backend';
 export const ACCOUNT_KEY = 'comment-catcher:account';
 export const ACCOUNT_MESSAGE = 'comment-catcher:account' as const;
 
+export const GUEST_KEY = 'comment-catcher:guest-summaries';
+
+/** Summaries people can try before they sign in. The API also limits each address. */
+export const GUEST_SUMMARIES = 3;
+
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** Sent by the backend. The plan and the counts are decided there, not here. */
@@ -49,6 +54,16 @@ async function writeAccount(state: AccountState): Promise<void> {
   await browser.storage.local.set({ [ACCOUNT_KEY]: state });
 }
 
+/** How many of those summaries this browser has used. */
+export async function readGuestSummaries(): Promise<number> {
+  const stored = await browser.storage.local.get(GUEST_KEY);
+  return typeof stored[GUEST_KEY] === 'number' ? stored[GUEST_KEY] : 0;
+}
+
+export async function countGuestSummary(): Promise<void> {
+  await browser.storage.local.set({ [GUEST_KEY]: (await readGuestSummaries()) + 1 });
+}
+
 export function mayAutoSummarize(account: AccountState | undefined): boolean {
   if (!account || account.kind === 'off') return true;
   return account.kind === 'signed-in' && account.status.plan === 'paid';
@@ -62,14 +77,27 @@ export async function saveAccountStatus(token: string, status: AccountStatus): P
   await writeAccount({ ...current, status });
 }
 
+/** Whether this month's allowance for it is gone. */
+export function isUsedUp(
+  account: AccountState | undefined,
+  kind: 'summaries' | 'questions',
+): boolean {
+  if (account?.kind !== 'signed-in') return false;
+  const { used, limits } = account.status;
+  return (
+    used[kind] >= (limits[kind] ?? Infinity) ||
+    used.summaries + used.questions >= (limits.total ?? Infinity)
+  );
+}
+
 /** Whether a bigger plan would let them do this again. */
 export function needsUpgrade(
   account: AccountState | undefined,
   kind: 'summaries' | 'questions',
 ): boolean {
-  if (account?.kind !== 'signed-in' || account.status.billing !== 'buy') return false;
-  const { used, limits } = account.status;
-  return used[kind] >= (limits[kind] ?? Infinity);
+  return (
+    account?.kind === 'signed-in' && account.status.billing === 'buy' && isUsedUp(account, kind)
+  );
 }
 
 export async function forgetToken(token: string): Promise<void> {

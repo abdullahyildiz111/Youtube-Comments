@@ -33,7 +33,10 @@ describe('website', () => {
       [...seen.keys()].filter((path) => !path.startsWith('/assets/')).sort(),
       ['/', '/checkout', '/privacy', '/refunds', '/terms'],
     );
-    assert.match(seen.get('/')!, /3 AI summaries a month[\s\S]*5 AI questions[\s\S]*200 AI actions/);
+    assert.match(
+      seen.get('/')!,
+      /3 AI summaries to try[\s\S]*3 AI summaries and 5 questions every month[\s\S]*200 AI actions/,
+    );
     assert.match(seen.get('/terms')!, /Ada &#60;Lovelace&#62;/);
     assert.match(seen.get('/')!, /Coming soon/);
   });

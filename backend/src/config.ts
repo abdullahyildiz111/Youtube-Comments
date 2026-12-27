@@ -40,6 +40,8 @@ export interface AppConfig {
   rateLimitPerMinute: number;
   /** Summaries and questions one client may run per UTC day. */
   dailyLimitPerClient: number;
+  /** With accounts, summaries one address may get per UTC month without signing in. */
+  guestSummariesPerAddress: number;
   /** AI calls the whole service may make per UTC day. */
   dailyAiCallLimit: number;
   /** What the AI may cost per calendar month, in US dollars. This is the spending cap. */
@@ -114,6 +116,7 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     paddleClientToken: env.PADDLE_CLIENT_TOKEN?.trim() ?? '',
     rateLimitPerMinute: wholeNumber(env.RATE_LIMIT_PER_MINUTE, 5, 1),
     dailyLimitPerClient: wholeNumber(env.DAILY_LIMIT_PER_IP, 50, 1),
+    guestSummariesPerAddress: wholeNumber(env.GUEST_SUMMARIES_PER_IP, 10, 0),
     dailyAiCallLimit: wholeNumber(env.DAILY_AI_CALL_LIMIT, 500, 0),
     monthlyAiBudgetUsd: amount(env.MONTHLY_AI_BUDGET_USD, 5),
     aiInputPrice: amount(env.AI_INPUT_PRICE, 0.3),

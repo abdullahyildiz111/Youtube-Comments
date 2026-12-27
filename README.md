@@ -229,8 +229,8 @@ prices and times to `.compare/report.md`.
 ## Accounts and monthly limits
 
 Accounts are off until `POCKETBASE_URL` and `POCKETBASE_TOKEN` are both set.
-With them on, AI requests need a Google sign-in, and each account gets a
-monthly allowance, counted by the API:
+With them on, people can try 3 summaries, then need a Google sign-in. Each account
+gets a monthly allowance, counted by the API:
 
 | Plan | Allowance per calendar month (UTC) |
 | --- | --- |
@@ -239,6 +239,15 @@ monthly allowance, counted by the API:
 
 The numbers are in `backend/src/plans.ts`. Failed requests are given back.
 Loading, sorting, searching and exporting comments need no account.
+
+The extension counts the 3 summaries people try without an account. Anyone can
+reset that count, so the API has its own limits for these requests:
+
+- `GUEST_SUMMARIES_PER_IP` per address and month, 10 by default because
+  households and offices share one address. `0` makes everyone sign in first.
+  Counted in memory, so a restart starts it again.
+- At most half of `DAILY_AI_CALL_LIMIT` and of the monthly budget. The rest is
+  kept for people with an account.
 
 The extension only talks to the API. The API keeps everything in PocketBase
 (tested with 0.43.3) and, when it starts, creates the collections it needs and

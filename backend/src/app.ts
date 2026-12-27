@@ -10,7 +10,7 @@ import { MonthlyBudget, pocketBaseSpendStore } from './budget.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
 import { missingKeyMessage, missingPaddleSettings, type AppConfig } from './config.js';
 import { AiError } from './errors.js';
-import { DailyCounter, MinuteLimiter } from './limits.js';
+import { MinuteLimiter, UsageCounter } from './limits.js';
 import { Paddle, PaddleError } from './paddle.js';
 import type { ActionKind } from './plans.js';
 import { PocketBase } from './pocketbase.js';
@@ -30,6 +30,10 @@ const maxBodyBytes = (commentBytes: number) => Math.max(1_000_000, commentBytes 
 
 // Several people can share one address, so with accounts this only stops floods.
 const REQUESTS_PER_ADDRESS_PER_MINUTE = 60;
+
+// People who have not signed in can use this part of the AI's daily calls and
+// monthly money at most. Whoever abuses that cannot take the AI from the others.
+const GUEST_SHARE = 0.5;
 
 const EXTENSION_ORIGIN = /^(?:chrome|moz|safari-web)-extension:\/\//;
 
@@ -127,8 +131,10 @@ function errorResponse(context: Context, error: unknown, format: AnswerFormat) {
 export function createApp(config: AppConfig) {
   const app = new Hono();
   const minuteLimiter = new MinuteLimiter(config.rateLimitPerMinute);
-  const dailyRequests = new DailyCounter(config.dailyLimitPerClient);
+  const dailyRequests = new UsageCounter(config.dailyLimitPerClient);
   const addressLimiter = new MinuteLimiter(REQUESTS_PER_ADDRESS_PER_MINUTE);
+  const guestSummaries = new UsageCounter(config.guestSummariesPerAddress, 'month');
+  const guestCalls = new UsageCounter(config.dailyAiCallLimit * GUEST_SHARE);
   const pocketBase =
     config.pocketBaseUrl && config.pocketBaseToken
       ? new PocketBase(config.pocketBaseUrl, config.pocketBaseToken)
@@ -149,7 +155,7 @@ export function createApp(config: AppConfig) {
 
   const ai = {
     config,
-    dailyCalls: new DailyCounter(config.dailyAiCallLimit),
+    dailyCalls: new UsageCounter(config.dailyAiCallLimit),
     budget: new MonthlyBudget(
       config.monthlyAiBudgetUsd * 1_000_000,
       pocketBase ? pocketBaseSpendStore(pocketBase) : undefined,
@@ -235,6 +241,14 @@ export function createApp(config: AppConfig) {
     }
 
     return minuteLimiter.allow(client) ? null : tooMany(context);
+  }
+
+  /** Counts a summary for someone without an account. False if they have to sign in now. */
+  async function takeGuestSummary(client: string): Promise<boolean> {
+    if (!(await ai.budget.isBelow(GUEST_SHARE)) || !guestSummaries.take(client)) return false;
+    if (guestCalls.take('all')) return true;
+    guestSummaries.refund(client);
+    return false;
   }
 
   /** Routes about the account itself. They answer 404 while accounts are off. */
@@ -411,12 +425,16 @@ export function createApp(config: AppConfig) {
           try {
             await accounts.ready();
             const token = bearerToken(context);
-            user = (token ? await accounts.verify(token) : null)?.user ?? null;
-            if (!user) return signInRequired(context);
-            if (!minuteLimiter.allow(user.id)) return tooMany(context);
-            const taken = await accounts.take(user, kind);
-            if (!taken.allowed) return limitReached(context, kind, taken.status);
-            account = taken.status;
+            if (token) {
+              user = (await accounts.verify(token))?.user ?? null;
+              if (!user) return signInRequired(context);
+              if (!minuteLimiter.allow(user.id)) return tooMany(context);
+              const taken = await accounts.take(user, kind);
+              if (!taken.allowed) return limitReached(context, kind, taken.status);
+              account = taken.status;
+            } else if (kind !== 'summary' || !(await takeGuestSummary(client))) {
+              return signInRequired(context);
+            }
           } catch (error) {
             return accountsUnavailable(context, error);
           }
@@ -440,10 +458,12 @@ export function createApp(config: AppConfig) {
           });
         } catch (error) {
           const code = error instanceof AiError ? error.code : 'FAILED';
-          if (accounts && user) {
+          if (accounts) {
             // People only pay for answers they got. Closing the browser halfway
             // still counts, or it would be a way around the limit.
-            if (code !== 'CANCELLED') {
+            if (code === 'CANCELLED') return errorResponse(context, error, format);
+            if (!user) guestSummaries.refund(client);
+            else {
               await accounts.refund(user, kind).catch((refundError: unknown) => {
                 console.error('An AI action could not be given back', refundError);
               });

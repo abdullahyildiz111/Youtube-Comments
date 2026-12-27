@@ -4,8 +4,6 @@ import { UI_CHROME } from '@/lib/ui-chrome';
 import { UI_PACKS } from '@/lib/ui-translations';
 
 export interface UiCopy {
-  brandKicker: string;
-  auto: string;
   autoTitle: string;
   refresh: string;
   refreshTitle: string;
@@ -19,16 +17,10 @@ export interface UiCopy {
   sortTopHint: string;
   sortNewest: string;
   sortNewestHint: string;
-  collectingLive: string;
   loadingAllStatus: string;
   youtubeLoading: string;
-  noCommentsFound: string;
-  waitingForComments: string;
   openAVideo: string;
-  listedByYouTube: string;
   metricLoaded: string;
-  metricCaptured: string;
-  metricLoading: string;
   countTooltip: string;
   commentsUnavailable: string;
   commentsDisabledHint: string;
@@ -37,8 +29,6 @@ export interface UiCopy {
   refreshYouTubeTab: string;
   collectorHint: string;
   aiSummary: string;
-  aiSummaryHint: string;
-  cloudAi: string;
   autoSummarizeOn: string;
   summarizeIntro: string;
   summarizeNow: string;
@@ -55,9 +45,7 @@ export interface UiCopy {
   update: string;
   updateTitle: string;
   askComments: string;
-  answersIn: string;
   clear: string;
-  askAnything: string;
   suggestionSentiment: string;
   suggestionComplaints: string;
   suggestionQuestions: string;
@@ -79,14 +67,11 @@ export interface UiCopy {
   showSpamTitle: string;
   showSpamUnavailable: string;
   spamHidden: string;
-  exportCsv: string;
-  exportPdf: string;
   exporting: string;
   exportCsvTitle: string;
   exportPdfTitle: string;
   loadAll: string;
   loadingShort: string;
-  jumpToPage: string;
   searchPlaceholder: string;
   searchEmpty: string;
   searching: string;
@@ -99,8 +84,6 @@ export interface UiCopy {
   pinned: string;
   verified: string;
   lovedByCreator: string;
-  footerSummaries: string;
-  footerAsk: string;
   noCommentsToSummarize: string;
   refreshThenSummarize: string;
   sendingComments: string;
@@ -135,6 +118,11 @@ export interface UiCopy {
   aiBusy: string;
   aiTimeout: string;
   account: string;
+  guestLeft: string;
+  guestUsedUp: string;
+  signInTitle: string;
+  summariesMonthly: string;
+  questionsMonthly: string;
   signInForAi: string;
   signInRequired: string;
   signInWithGoogle: string;
@@ -174,8 +162,6 @@ export interface UiCopy {
 }
 
 const EN: UiCopy = {
-  brandKicker: 'YOUTUBE TOOL',
-  auto: 'Auto',
   autoTitle: 'Fetch and summarize comments when a video opens',
   refresh: 'Refresh',
   refreshTitle: 'Refresh captured comments',
@@ -189,16 +175,10 @@ const EN: UiCopy = {
   sortTopHint: 'Show featured comments',
   sortNewest: 'Newest',
   sortNewestHint: 'Show recent comments, including potential spam',
-  collectingLive: 'Collecting live',
   loadingAllStatus: 'Loading all comments',
   youtubeLoading: 'YouTube is loading',
-  noCommentsFound: 'No comments found',
-  waitingForComments: 'Waiting for comments',
   openAVideo: 'Open a video',
-  listedByYouTube: 'listed by YouTube',
   metricLoaded: 'loaded',
-  metricCaptured: 'captured',
-  metricLoading: 'loading',
   countTooltip:
     "YouTube's total is an estimate and includes replies. Some comments are hidden or never returned by YouTube.",
   commentsUnavailable: 'Comments are unavailable',
@@ -210,8 +190,6 @@ const EN: UiCopy = {
   collectorHint:
     'The collector could not connect. Refresh the video page once, then open this popup again.',
   aiSummary: 'AI summary',
-  aiSummaryHint: 'One paragraph from the comment thread',
-  cloudAi: 'Cloud AI',
   autoSummarizeOn:
     'Auto summarize is on. Opening a video loads comments and saves the paragraph here.',
   summarizeIntro:
@@ -230,9 +208,7 @@ const EN: UiCopy = {
   update: 'Update',
   updateTitle: 'Summarize the comments already loaded',
   askComments: 'Ask the comments',
-  answersIn: 'Answers are in {language}',
   clear: 'Clear',
-  askAnything: 'Ask anything about this discussion.',
   suggestionSentiment: 'What is the overall sentiment?',
   suggestionComplaints: 'What are people complaining about?',
   suggestionQuestions: 'What questions keep coming up?',
@@ -257,15 +233,12 @@ const EN: UiCopy = {
   showSpamUnavailable:
     'Load the whole thread first. Until then a reply missing from Top may simply be one the Top pass has not reached yet.',
   spamHidden: '{count} extra comments',
-  exportCsv: 'Export CSV',
-  exportPdf: 'Export PDF',
   exporting: 'Exporting…',
   exportCsvTitle:
     'Download the loaded comments as a spreadsheet. Show spam applies.',
   exportPdfTitle: 'Download the loaded comments as a PDF. Show spam applies.',
   loadAll: 'Load all',
   loadingShort: 'Loading…',
-  jumpToPage: 'Jump to page',
   searchPlaceholder: 'Search comments',
   searchEmpty: 'No matching comments',
   searching: 'Searching…',
@@ -279,8 +252,6 @@ const EN: UiCopy = {
   pinned: 'Pinned',
   verified: 'Verified',
   lovedByCreator: 'Loved by the creator',
-  footerSummaries: 'Fast summaries powered by AI',
-  footerAsk: 'Ask the comments anything',
   noCommentsToSummarize: 'No comments were found to summarize.',
   refreshThenSummarize: 'Refresh the YouTube tab, then try summarizing again.',
   sendingComments: 'Sending {count} comments to the secure summary service…',
@@ -317,6 +288,11 @@ const EN: UiCopy = {
   aiBusy: 'The AI service is busy. Please try again shortly.',
   aiTimeout: 'The AI service took too long to respond.',
   account: 'Account',
+  guestLeft: '{left} of {limit} free summaries left. No sign-in needed.',
+  guestUsedUp: 'You have used your free summaries.',
+  signInTitle: 'Free with a Google account',
+  summariesMonthly: 'AI summaries every month',
+  questionsMonthly: 'questions every month',
   signInForAi: 'Sign in to get 3 AI summaries and 5 questions free every month.',
   signInRequired: 'Sign in to use AI summaries and questions.',
   signInWithGoogle: 'Sign in with Google',
@@ -541,6 +517,13 @@ const SEARCH_COPY: Record<string, Pick<UiCopy, 'searchPlaceholder' | 'searchEmpt
     searchMatches: '{count} תוצאות',
   },
 };
+
+/** Languages the popup is translated to that read from right to left. */
+const RIGHT_TO_LEFT = ['ar', 'fa', 'he'];
+
+export function textDirection(language: string): 'rtl' | 'ltr' {
+  return RIGHT_TO_LEFT.includes(language.split('-')[0] ?? '') ? 'rtl' : 'ltr';
+}
 
 export function uiText(language: string): UiCopy {
   const alias = LANGUAGE_ALIASES[language];

@@ -11,7 +11,7 @@ import {
 } from '../src/comment-budget.js';
 import { readConfig } from '../src/config.js';
 import { AiError } from '../src/errors.js';
-import { DailyCounter, MinuteLimiter } from '../src/limits.js';
+import { MinuteLimiter, UsageCounter } from '../src/limits.js';
 
 const isError = (code: string) => (error: unknown) =>
   error instanceof AiError && error.code === code;
@@ -83,13 +83,20 @@ describe('limits', () => {
   });
 
   it('starts again at midnight UTC and gives refunds', () => {
-    const counter = new DailyCounter(1);
+    const counter = new UsageCounter(1);
     const evening = Date.parse('2026-12-23T23:59:59Z');
     assert.equal(counter.take('a', evening), true);
     assert.equal(counter.take('a', evening), false);
     counter.refund('a', evening);
     assert.equal(counter.take('a', evening), true);
     assert.equal(counter.take('a', evening + 1_000), true);
+  });
+
+  it('can count per month', () => {
+    const counter = new UsageCounter(1, 'month');
+    assert.equal(counter.take('a', Date.parse('2026-12-01T00:00:00Z')), true);
+    assert.equal(counter.take('a', Date.parse('2026-12-31T23:59:59Z')), false);
+    assert.equal(counter.take('a', Date.parse('2027-01-01T00:00:00Z')), true);
   });
 });
 

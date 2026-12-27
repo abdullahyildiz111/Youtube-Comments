@@ -19,6 +19,12 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   paid: { total: 200 },
 };
 
+/**
+ * Summaries people can try before they sign in. The extension counts these, and
+ * the API limits each address, so nothing about visitors has to be stored.
+ */
+export const GUEST_SUMMARIES = 3;
+
 export function isAllowed(plan: PlanName, usage: Usage, kind: ActionKind): boolean {
   const limits = PLAN_LIMITS[plan];
   const ownUse = kind === 'summary' ? usage.summaries : usage.questions;

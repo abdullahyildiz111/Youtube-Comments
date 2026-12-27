@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { giveConsent, hasConsent } from '@/lib/consent';
 import { DEFAULT_REPLY_LANGUAGE, getReplyLanguage } from '@/lib/settings';
-import { uiText } from '@/lib/ui-text';
+import { textDirection, uiText } from '@/lib/ui-text';
+import { AccountIcon, CommentIcon, SparklesIcon } from './icons';
 import { LegalLinks } from './LegalLinks';
 
 /** Shows the extension only to people who agreed to what it reads and sends. */
@@ -21,14 +22,26 @@ export function ConsentGate({ children }: { children: ReactNode }) {
   if (agreed) return children;
 
   return (
-    <main className="consent" lang={language} dir="auto">
+    <main className="consent" lang={language} dir={textDirection(language)}>
+      <span className="brand-mark">
+        <CommentIcon />
+      </span>
       <h1>{copy.consentTitle}</h1>
-      <p>{copy.consentRead}</p>
-      <p>{copy.consentSend}</p>
-      <p>{copy.consentAccount}</p>
-      <p>
-        <strong>{copy.consentPromise}</strong>
-      </p>
+      <ul>
+        <li>
+          <CommentIcon />
+          {copy.consentRead}
+        </li>
+        <li>
+          <SparklesIcon />
+          {copy.consentSend}
+        </li>
+        <li>
+          <AccountIcon />
+          {copy.consentAccount}
+        </li>
+      </ul>
+      <strong>{copy.consentPromise}</strong>
       <LegalLinks copy={copy} />
       <div className="consent-actions">
         <button

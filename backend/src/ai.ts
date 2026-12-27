@@ -2,7 +2,7 @@ import type { AiGate } from './ai-gate.js';
 import type { MonthlyBudget } from './budget.js';
 import type { AppConfig } from './config.js';
 import { AiError } from './errors.js';
-import type { DailyCounter } from './limits.js';
+import type { UsageCounter } from './limits.js';
 import type { Prompt } from './prompts.js';
 import { providers, type AiCall } from './providers.js';
 import type { AnswerFormat } from './types.js';
@@ -18,7 +18,7 @@ const FEWEST_BYTES_PER_TOKEN = 2;
 interface AiDependencies {
   config: AppConfig;
   gate: AiGate;
-  dailyCalls: DailyCounter;
+  dailyCalls: UsageCounter;
   budget: MonthlyBudget;
 }
 
