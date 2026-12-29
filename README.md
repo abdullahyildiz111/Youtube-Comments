@@ -43,7 +43,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 - **Load all comments** asks YouTube for the comment thread directly, so you
   do not need to scroll the page. The same action runs automatically before
   **Summarize all comments**.
-- Replies are loaded in small parallel batches after the main thread.
+- Replies are loaded in small parallel batches while the main thread is still
+  loading.
 - The popup has the same **Sort by** control YouTube puts above its comments,
   with the same two options: **Top** and **Newest**. "Top" is a ranking
   YouTube computes on its side, not a like-count sort, so the extension asks
@@ -51,22 +52,22 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   them. Switching between the two is instant and refetches nothing.
 - Because both orders are requested, a video costs roughly twice as many
   top-level page requests as before. Replies are still fetched once.
-- Comments that YouTube's "Top" ranking leaves out are still kept. They are
-  listed after the ranked ones instead of being dropped. The **Hide spam**
-  switch drops them from the list and from what gets summarized.
+- Top-level comments are always listed. The ones YouTube's "Top" ranking leaves
+  out come after the ranked ones.
 - Reply continuations inherit the sort of the listing they were found on, so
   the Top chain returns YouTube's moderated replies and the Newest chain
   returns the same thread plus what YouTube keeps out of it. That difference
-  is where banned and held-for-review replies live, and it is what **Hide
-  spam** removes. On one sampled thread YouTube reported 27 replies under Top
-  and 31 under Newest, and the four extras were exactly the hidden ones.
-- Replies are only dropped when the remaining count matches the reply total
-  YouTube's own Top listing reports. A thread the Top pass has not fully
-  walked is left whole rather than guessing, and the switch does nothing until
-  the full thread has loaded.
-- The switch is YouTube's judgement, not the extension's. The set it hides
-  also contains ordinary comments with no likes, so it is not a perfect spam
-  classifier.
+  is where banned and held-for-review replies live. On one sampled thread
+  YouTube reported 27 replies under Top and 31 under Newest, and the four
+  extras were exactly the hidden ones.
+- **Show spam** is off at first. Those extra replies are then left out of the
+  list, the search, the exports and what the AI reads, so that each thread has
+  as many replies as the reply button on the page says. If the Top chain
+  stopped short of that number, other replies fill it up.
+- Replies are only left out once the full thread has loaded. A thread that was
+  cut off is left whole rather than guessing.
+- What counts as spam is YouTube's judgement, not the extension's. The set also
+  contains ordinary replies with no likes, so it is not a perfect classifier.
 - Pinned comments show YouTube's own wording ("Pinned by @channel"), and
   verified authors, channel-owner authors and creator hearts are marked. None
   of these arrive on the comment record itself: pinning is sent on the
@@ -105,23 +106,49 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 
 - Select **Summarize all comments** in the popup. The extension loads the
   thread from YouTube first, then sends that set to the API.
-- The extension sends only the video ID, title, comment count, comment text,
-  and reply flags.
-- One summary or question is one AI call with at most `AI_COMMENT_BYTES` of
-  comments. The default of 120,000 bytes holds about 750 comments of average
-  length, the maximum of 1,000,000 about 6,000. A larger thread is sampled by
-  YouTube's Top ranking, with some replies from each of the best threads. The
-  popup then shows, for example, "Based on the top 812 of 5,000 comments". The
-  cap is what makes the price of a request predictable. The extension asks the
-  API for it, so a change needs no new release, and the API enforces it.
-- The comments come first in every request, so a question about a thread that
-  was just summarized rereads them at a discount, on services that offer one.
+- The extension sends only the video ID and title, the text and like count of
+  each comment, and whether it is a reply. A question also carries the
+  conversation before it: the last 12 messages that got an answer, each up to
+  4,000 characters.
+- The AI reads every comment, whole. Up to `AI_CHUNK_TOKENS` of them (about
+  2,400 English comments) take one AI call. A longer thread is split
+  into chunks of about the same size, without cutting a comment thread that fits
+  into one:
+  1. The chunks are read in parallel, at most `AI_MAX_CONCURRENT` minus one at a
+     time, so that short requests always find a free slot. Each call takes notes:
+     the topics with about how many comments they have, the sentiment, and quotes
+     with their likes.
+  2. If all notes together are too long for one call, they are joined first. That
+     takes far more than 40,000 comments.
+  3. A last call writes the summary from the notes, in the language that was
+     asked for.
+- A failed call for a long thread is repeated up to 4 times with a growing
+  pause. A chunk that is too long for the model, or that the AI refuses to read,
+  is cut in half and tried again. What still cannot be read is skipped, and the
+  popup says, for example, "Based on 39,100 of 40,000 comments, the rest were
+  skipped". The summary fails if that is more than half.
+- A summary may take up to 15 minutes. The popup shows the progress, and can be
+  closed meanwhile.
+- The extension keeps the notes of the last 5 long threads. Questions are
+  answered from them with one quick call. If they do not say enough, the AI
+  reads all comments again with that question in mind.
+- One summary or question counts as one for the person, however many AI calls it
+  takes.
+- Comments are sent compressed. The API takes up to 16 MB, or 30 MB
+  uncompressed, which is about 150,000 comments. A proxy in front of it must allow
+  bodies of that size, and answers that take minutes.
+- The comments come first in every request, so a question about a short thread
+  that was just summarized rereads them at a discount, on services that offer
+  one.
 - The AI keys live only on the VPS as Coolify environment variables. They are
   never bundled into the extension.
 - The API validates request sizes, limits each IP or account, stops calling the
   AI at a daily cap and at a monthly budget, refuses requests made by websites,
   and treats comments as untrusted content.
-- Gemini free-tier requests may be used by Google to improve its products.
+- Google may use what is sent through Gemini's free tier to improve its products,
+  and people may read it. The privacy policy rules that out, so switch on billing
+  before others use the extension. Google's terms demand that too for people in
+  Europe.
 - Completed summaries are cached locally for the 20 most recent videos.
 
 ## Deploy on Coolify
@@ -155,14 +182,19 @@ AI_REQUEST_GAP_MS=4000
 
    `MONTHLY_AI_BUDGET_USD` is the spending cap. The service adds up what each
    AI call costs, and stops for the rest of the UTC month when the next call
-   could pass the budget. A request with 120,000 bytes of comments costs about
-   $0.01 with `gemini-3.5-flash-lite`. The prices are those of that model: with
-   another Gemini model, set `AI_INPUT_PRICE` and `AI_OUTPUT_PRICE` (US dollars
-   per million tokens) too.
+   could pass the budget. With `gemini-3.5-flash-lite`, 1,000 comments cost about
+   $0.01, and 40,000 about $0.50. The most a whole summary could cost is set aside
+   before it starts, about twice that, so a long thread is refused when less is
+   left. The prices are those of that model: with another Gemini model, set
+   `AI_INPUT_PRICE` and `AI_OUTPUT_PRICE` (US dollars per million tokens) too.
 
    `DAILY_AI_CALL_LIMIT` is the most AI calls per UTC day, for everyone
-   together. It is counted in memory, so a restart starts it again. So is the
-   monthly budget, unless accounts are on (see below).
+   together. A summary of 40,000 comments takes 20 to 40 of them, depending on
+   the language. The limit is counted in memory, so a restart starts it again. So
+   is the monthly budget, unless accounts are on (see below).
+
+   `AI_MAX_CONCURRENT` is how many AI calls run at the same time, 4 by default. A
+   higher number makes long threads faster, as far as the AI service allows it.
 
    `AI_REQUEST_GAP_MS` spaces out calls for Gemini's free tier. Set it to `0`
    once billing is enabled, or everyone shares about 15 calls a minute.
@@ -198,16 +230,19 @@ AI_MODEL=openai/gpt-6-luna
 OPENROUTER_API_KEY=your_key_here
 AI_INPUT_PRICE=0.2
 AI_OUTPUT_PRICE=0.75
-AI_COMMENT_BYTES=900000
 ```
 
 - With OpenRouter, the two prices are the most you accept. Companies that charge
   more are not used, and the budget counts what OpenRouter says a call did cost.
   Set them close to the real price: the budget sets this much aside for each
   call, and counts it for a call that was cut off.
-- Some models charge more for long requests. `openai/gpt-6-luna` doubles its
-  price above 272,000 tokens, which is why the example stays under 1,000,000
-  bytes. The two prices are those of its long requests.
+- `AI_CHUNK_TOKENS` is the most comments one AI call reads, in tokens: 150,000 by
+  default and at least 30,000. It has to be clearly less than what the model reads
+  at once. It assumes 2 bytes per token, the worst case, so most calls have about
+  half of that. Smaller chunks give more detailed notes and take more calls.
+- Some models charge more for long requests. `openai/gpt-6-luna` doubles its input
+  price above 272,000 tokens, which the default stays under. The two prices in the
+  example are those of its long requests, so they leave some room.
 - Only companies that do not train on the comments are used
   (`data_collection: deny`). Some keep them for a while to detect abuse.
 - `AI_EFFORT` is how long the model thinks first. The default is `none` with
@@ -223,8 +258,8 @@ npx tsx scripts/compare-models.mts <videoId>:en <videoId>:tr \
   --models=gemini-3.5-flash-lite,openai/gpt-6-luna
 ```
 
-It costs what three requests per model and video cost, and writes the answers,
-prices and times to `.compare/report.md`.
+It costs what a summary and two questions per model and video cost, and writes the
+answers, prices and times to `.compare/report.md`.
 
 ## Accounts and monthly limits
 
@@ -247,7 +282,8 @@ reset that count, so the API has its own limits for these requests:
   households and offices share one address. `0` makes everyone sign in first.
   Counted in memory, so a restart starts it again.
 - At most half of `DAILY_AI_CALL_LIMIT` and of the monthly budget. The rest is
-  kept for people with an account.
+  kept for people with an account. Somebody whose thread does not fit into what is
+  left of that half is asked to sign in.
 
 The extension only talks to the API. The API keeps everything in PocketBase
 (tested with 0.43.3) and, when it starts, creates the collections it needs and
@@ -327,7 +363,15 @@ repeated, old and forged ones. A failed renewal keeps the plan for two days.
 - `.github/workflows/uptime.yml` asks the API and the database for an answer
   every 30 minutes. GitHub sends an email when that fails.
 
+## Tests
+
+`npm test` runs the tests of the extension (`test/`) and the API
+(`backend/test/`). They use a made-up AI service and cost nothing. `npm run compile`
+checks the types.
+
 ## Publish the extension
+
+The extension needs an API that is at least as new: deploy the API first.
 
 Set `WXT_SUMMARY_API_URL` in `.env`, raise the version in `package.json` and run
 `npm run zip`. The texts and pictures for the store are in `store/`.

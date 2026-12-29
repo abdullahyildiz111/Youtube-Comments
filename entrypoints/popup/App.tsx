@@ -12,6 +12,7 @@ import {
   COMMENT_MESSAGES,
   MAX_COMMENT_PAGE_THREADS,
   MAX_SNAPSHOT_COMMENTS,
+  type AiRun,
   type ChatAboutCommentsResponse,
   type CommentsPageResponse,
   type CommentsSnapshot,
@@ -61,11 +62,12 @@ import {
   type SavedSummary,
 } from '@/lib/summary-cache';
 import {
+  CHAT_CACHE_KEY,
   clearVideoChat,
   readVideoChat,
-  saveVideoChat,
   type ChatMessage,
 } from '@/lib/chat-cache';
+import { answeredTurns } from '@/lib/chat-history';
 import {
   fill,
   languageName,
@@ -275,11 +277,21 @@ function CommentSortMenu({
   );
 }
 
-// Says so when the thread was too large to send whole.
+/** How far the AI is with a long thread, from 0 to 1. Undefined for a short one. */
+function runProgress(run: AiRun | undefined): number | undefined {
+  return run && run.total > 0 ? run.done / run.total : undefined;
+}
+
+function readingLabel(progress: number, copy: UiCopy, language: string): string {
+  const percent = new Intl.NumberFormat(language, { style: 'percent' }).format(progress);
+  return `${copy.readingComments} ${percent}`;
+}
+
+// Says so when the AI could not read some of them.
 function summaryBasis(summary: SavedSummary, copy: UiCopy, language: string): string {
   const total = summary.commentCount.toLocaleString(language);
   return typeof summary.usedComments === 'number' && summary.usedComments < summary.commentCount
-    ? fill(copy.basedOnTop, { used: summary.usedComments.toLocaleString(language), total })
+    ? fill(copy.basedOnPart, { used: summary.usedComments.toLocaleString(language), total })
     : fill(copy.basedOn, { count: total });
 }
 
@@ -906,7 +918,14 @@ function App() {
   const guestLeft = Math.max(0, GUEST_SUMMARIES - guestUsed);
   const mustSignIn = signedOut && guestLeft === 0;
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatSending, setChatSending] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+  // Asked from this popup and not answered yet. It joins the chat with its answer.
+  const [pendingQuestion, setPendingQuestion] = useState<{
+    videoId: string;
+    question: string;
+  } | null>(null);
+  const pendingQuestionRef = useRef(pendingQuestion);
+  pendingQuestionRef.current = pendingQuestion;
   const [chatError, setChatError] = useState<string | null>(null);
   const summaryRunId = useRef(0);
   const summaryInFlightRef = useRef(false);
@@ -939,6 +958,12 @@ function App() {
   const activeVideoIdRef = useRef(activeVideoId);
   activeVideoIdRef.current = activeVideoId;
   const targetRef = useRef(readPopupTarget());
+
+  const loadChat = useCallback(async () => {
+    const videoId = activeVideoIdRef.current;
+    const messages = videoId ? await readVideoChat(videoId) : [];
+    if (activeVideoIdRef.current === videoId) setChatMessages(answeredTurns(messages));
+  }, []);
 
   const loadSnapshot = useCallback(async (silent = false) => {
     if (!settingsReady.current) return;
@@ -1049,6 +1074,9 @@ function App() {
 
       if (GUEST_KEY in changes) void readGuestSummaries().then(setGuestUsed);
 
+      // An answer to a question from before this popup was opened.
+      if (CHAT_CACHE_KEY in changes && !pendingQuestionRef.current) void loadChat();
+
       if (SUMMARY_CACHE_KEY in changes) {
         const cache = changes[SUMMARY_CACHE_KEY]?.newValue;
         if (!cache || typeof cache !== 'object') return;
@@ -1071,7 +1099,7 @@ function App() {
       browser.runtime.onMessage.removeListener(handleMessage);
       browser.storage.onChanged.removeListener(handleStorageChange);
     };
-  }, [loadSnapshot]);
+  }, [loadSnapshot, loadChat]);
 
   useEffect(() => {
     if (!languageOpen) return;
@@ -1101,6 +1129,9 @@ function App() {
 
   useEffect(() => {
     const runId = ++summaryRunId.current;
+    // A summary still being written belongs to the video before.
+    summaryInFlightRef.current = false;
+    summaryStartedAt.current = 0;
     setSummaryState({ kind: 'idle' });
     setThreadError(null);
 
@@ -1130,17 +1161,10 @@ function App() {
   }, [activeVideoId]);
 
   useEffect(() => {
-    if (!activeVideoId) {
-      setChatMessages([]);
-      setChatError(null);
-      return;
-    }
-
-    void readVideoChat(activeVideoId).then((messages) => {
-      setChatMessages(messages);
-      setChatError(null);
-    });
-  }, [activeVideoId]);
+    setChatMessages([]);
+    setChatError(null);
+    void loadChat();
+  }, [activeVideoId, loadChat]);
 
   useEffect(() => {
     if (state.kind !== 'ready') return;
@@ -1155,6 +1179,34 @@ function App() {
 
     const { snapshot } = state;
     const videoId = snapshot.videoId;
+
+    // Being written since before this popup was opened, or started by itself.
+    const run = snapshot.aiRuns.find(
+      ({ question, language }) => question === undefined && language === replyLanguage,
+    );
+    const isDone =
+      run &&
+      summaryState.kind === 'success' &&
+      Date.parse(summaryState.value.generatedAt) >= run.startedAt;
+    // The popup can hear that a summary has failed before the run is gone.
+    if (run && !isDone && summaryState.kind !== 'error') {
+      if (summaryState.kind !== 'working' || summaryState.phase !== 'sending') {
+        setSummaryState({
+          kind: 'working',
+          message: fill(copy.sendingComments, {
+            count: capturedCount(snapshot).toLocaleString(replyLanguage),
+          }),
+          phase: 'sending',
+          previous:
+            summaryState.kind === 'success'
+              ? summaryState.value
+              : summaryState.kind === 'working'
+                ? summaryState.previous
+                : undefined,
+        });
+      }
+      return;
+    }
 
     if (summaryState.kind === 'success' && summaryState.value.videoId === videoId) {
       return;
@@ -1214,7 +1266,6 @@ function App() {
 
     if (
       summaryState.kind === 'working' &&
-      snapshot.autoPhase === 'idle' &&
       videoId &&
       (summaryState.phase === 'fetching' ||
         summaryState.phase === 'sending' ||
@@ -1227,9 +1278,13 @@ function App() {
           videoId,
           replyLanguageRef.current,
         );
-        if (cachedSummary?.language === replyLanguageRef.current) {
-          setSummaryState({ kind: 'success', value: cachedSummary });
-        }
+        setSummaryState((current) => {
+          if (current.kind !== 'working') return current;
+          if (snapshot.summaryError?.language === replyLanguageRef.current) {
+            return { kind: 'error', message: localizeMessage(snapshot.summaryError.message, copy) };
+          }
+          return cachedSummary ? { kind: 'success', value: cachedSummary } : { kind: 'idle' };
+        });
       });
     }
   }, [state, summaryState, copy]);
@@ -1333,6 +1388,7 @@ function App() {
     void browser.tabs
       .sendMessage(state.tabId, {
         type: COMMENT_MESSAGES.summarizeLoaded,
+        videoId: state.snapshot.videoId,
         language: requestedLanguage,
       })
       .then((response) => {
@@ -1597,66 +1653,58 @@ function App() {
     });
   }, [autoSummarize, replyLanguage, state, summaryState.kind]);
 
+  const aiRuns = state.kind === 'ready' ? state.snapshot.aiRuns : [];
+  const questionRun = aiRuns.find(({ question }) => question !== undefined);
+  const openQuestion =
+    (pendingQuestion?.videoId === activeVideoId ? pendingQuestion?.question : undefined) ??
+    questionRun?.question;
+
   const sendChatQuestion = async (question: string) => {
-    if (state.kind !== 'ready' || chatSending) return;
+    if (state.kind !== 'ready' || openQuestion !== undefined) return;
     if (summaryState.kind === 'working') return;
 
-    const videoId = state.snapshot.videoId;
-    if (!videoId || capturedCount(state.snapshot) === 0) return;
+    const { snapshot, tabId } = state;
+    const videoId = snapshot.videoId;
+    if (!videoId || capturedCount(snapshot) === 0) return;
 
-    const userMessage: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      text: question,
-      createdAt: new Date().toISOString(),
+    // Another video can be open by the time there is an answer.
+    const isShown = () => activeVideoIdRef.current === videoId;
+    const fail = (message: string) => {
+      if (!isShown()) return;
+      setChatError(localizeMessage(message, copy));
+      setChatDraft((draft) => draft || question);
     };
-    const pending = [...chatMessages, userMessage];
-    setChatMessages(pending);
-    setChatSending(true);
+    setPendingQuestion({ videoId, question });
+    setChatDraft('');
     setChatError(null);
 
     try {
-      if (!state.snapshot.fetchedAll) {
+      if (!snapshot.fetchedAll) {
         const loaded = await loadAllComments();
-        if (activeVideoIdRef.current !== videoId) return;
+        if (!isShown()) return;
         if (!loaded?.ok) {
-          setChatError(localizeMessage(loaded?.error ?? copy.couldNotLoadThread, copy));
+          fail(loaded?.error ?? copy.couldNotLoadThread);
           return;
         }
       }
 
-      const response = (await browser.tabs.sendMessage(state.tabId, {
+      const response = (await browser.tabs.sendMessage(tabId, {
         type: COMMENT_MESSAGES.chatAboutComments,
+        videoId,
         question,
-        history: chatMessages.map(({ role, text }) => ({ role, text })),
         language: replyLanguageRef.current,
       })) as ChatAboutCommentsResponse;
-
-      if (!response?.ok || !response.answer) {
-        setChatError(
-          localizeMessage(response?.error || copy.couldNotAsk, copy),
-        );
-        return;
-      }
-
-      const assistantMessage: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        text: response.answer,
-        createdAt: new Date().toISOString(),
-      };
-      const next = [...pending, assistantMessage];
-      setChatMessages(next);
-      await saveVideoChat(videoId, next);
+      if (response?.ok) await loadChat();
+      else fail(response?.error || copy.couldNotAsk);
     } catch {
-      setChatError(copy.refreshThenAsk);
+      fail(copy.refreshThenAsk);
     } finally {
-      setChatSending(false);
+      setPendingQuestion((current) => (current?.videoId === videoId ? null : current));
     }
   };
 
   const clearChat = () => {
-    if (state.kind !== 'ready' || !state.snapshot.videoId || chatSending) return;
+    if (state.kind !== 'ready' || !state.snapshot.videoId || openQuestion !== undefined) return;
     setChatMessages([]);
     setChatError(null);
     void clearVideoChat(state.snapshot.videoId);
@@ -1789,7 +1837,8 @@ function App() {
     state.kind === 'ready' &&
     state.snapshot.fetchedAll &&
     state.snapshot.truncated;
-  const isBusy = isLoadingAll || summaryState.kind === 'working' || chatSending;
+  const isBusy =
+    isLoadingAll || summaryState.kind === 'working' || openQuestion !== undefined;
   const toggleShowSpam = () => {
     const next = !showSpam;
     showSpamRef.current = next;
@@ -1819,6 +1868,18 @@ function App() {
         ? summaryState.previous
         : undefined;
   const summaryUpdating = summaryState.kind === 'working' && Boolean(shownSummary);
+  const summaryProgress = runProgress(
+    aiRuns.find(
+      ({ question, language }) => question === undefined && language === replyLanguage,
+    ),
+  );
+  const workingMessage =
+    summaryState.kind !== 'working'
+      ? ''
+      : summaryProgress === undefined
+        ? summaryState.message
+        : readingLabel(summaryProgress, copy, replyLanguage);
+  const questionProgress = runProgress(questionRun);
   const commentsDisabled =
     state.kind === 'ready' && state.snapshot.status === 'no-comments';
   const signIn = {
@@ -2030,15 +2091,14 @@ function App() {
                         <span />
                         <span />
                       </div>
-                      <strong>{summaryState.message}</strong>
+                      <strong>{workingMessage}</strong>
+                      {summaryProgress !== undefined && (
+                        <div className="scrubber is-loading" aria-hidden="true">
+                          <span style={{ width: `${summaryProgress * 100}%` }} />
+                        </div>
+                      )}
                       <p className="note">
-                        {summaryState.phase === 'loading-all'
-                          ? copy.keepPopupOpen
-                          : isLoadingAll ||
-                              state.snapshot.autoPhase === 'fetching' ||
-                              state.snapshot.autoPhase === 'summarizing'
-                            ? copy.runsInTab
-                            : copy.takesSeconds}
+                        {summaryState.phase === 'loading-all' ? copy.keepPopupOpen : copy.runsInTab}
                       </p>
                     </div>
                   )}
@@ -2086,9 +2146,7 @@ function App() {
                       <div className="summary-meta">
                         <p className="note">
                           {summaryUpdating
-                            ? summaryState.kind === 'working'
-                              ? summaryState.message
-                              : ''
+                            ? workingMessage
                             : summaryBasis(shownSummary, copy, replyLanguage)}
                           {!summaryUpdating &&
                             shownSummary.language &&
@@ -2163,7 +2221,19 @@ function App() {
                           ? copy.loadCommentsFirst
                           : copy.waitUntilLoaded
                     }
-                    sending={chatSending}
+                    pending={
+                      openQuestion === undefined
+                        ? undefined
+                        : {
+                            question: openQuestion,
+                            status:
+                              questionProgress === undefined
+                                ? copy.readingComments
+                                : readingLabel(questionProgress, copy, replyLanguage),
+                          }
+                    }
+                    draft={chatDraft}
+                    onDraftChange={setChatDraft}
                     error={chatError}
                     onUpgrade={
                       needsUpgrade(account, 'questions')

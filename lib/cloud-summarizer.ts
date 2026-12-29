@@ -5,92 +5,70 @@ import {
   saveAccountStatus,
   type AccountStatus,
 } from '@/lib/account';
+import { sendAiRequest, type OnProgress } from '@/lib/ai-request';
 import { SummaryBackendNotConfiguredError, getBackendUrl } from '@/lib/backend';
-import { DEFAULT_COMMENT_BYTES, selectCommentsForModel } from '@/lib/comment-budget';
+import type { ChatTurn } from '@/lib/chat-history';
 import type { YouTubeComment } from '@/lib/comments';
+import { parseLikeCount } from '@/lib/like-count';
 
-// The backend waits at most 20 seconds for a slot and 60 for the AI, and may
-// repeat that once.
-const REQUEST_TIMEOUT_MS = 180_000;
+// Pages may not call the API, so the page hands the comments to the background
+// in parts, and hears about the progress and the result in messages. A pending
+// reply would not do: Chrome stops a background that is busy with one message
+// for more than 5 minutes.
+export const AI_UPLOAD_MESSAGE = 'comment-catcher:ai-upload' as const;
+const AI_RUN_MESSAGE = 'comment-catcher:ai-run' as const;
 
-export const SUMMARY_UPLOAD_MESSAGE = 'comment-catcher:summary-upload' as const;
+const COMMENTS_PER_MESSAGE = 400;
+// Chrome also stops a background that has done nothing for 30 seconds.
+const HEARTBEAT_MS = 15_000;
+// Checks without a sign of life until the page gives up.
+const MAX_SILENT_CHECKS = 4;
 
-export interface SummaryUploadMessage {
-  type: typeof SUMMARY_UPLOAD_MESSAGE;
-  phase: 'begin' | 'chunk' | 'finish';
-  uploadId: string;
-  kind: 'summary' | 'chat';
-  videoId?: string;
-  videoTitle?: string;
-  language?: string;
+export interface ModelComment {
+  text: string;
+  isReply: boolean;
+  likes?: number;
+}
+
+export interface AiTask {
+  kind: 'summary' | 'question';
+  videoId: string;
+  videoTitle: string;
+  language: string;
   question?: string;
   history?: ChatTurn[];
-  /** Comments on the page, which can be more than the ones being sent. */
-  totalComments?: number;
-  comments?: Array<{ text: string; isReply: boolean }>;
+  /** What a summary of this thread was written from. Most questions need no more. */
+  notes?: string;
 }
 
-export const SUMMARIZE_MESSAGE = 'comment-catcher:summarize' as const;
-export const CHAT_MESSAGE = 'comment-catcher:chat' as const;
-
-interface AccountApiResponse {
-  code?: 'SIGN_IN' | 'PLAN_LIMIT';
-  account?: AccountStatus;
-}
-
-interface SummaryApiResponse extends AccountApiResponse {
-  summary?: string;
-  commentCount?: number;
-  usedComments?: number;
-  model?: string;
-  error?: string;
-}
-
-export interface CloudSummary {
+export interface AiResult {
   text: string;
   commentCount: number;
-  /** Comments the model read. Less than commentCount on a sampled thread. */
+  /** Comments the AI read. Less than commentCount if some had to be skipped. */
   usedComments?: number;
+  /** Only for summaries of long threads. */
+  notes?: string;
   model: string;
 }
 
-export interface SummarizeRequest {
-  type: typeof SUMMARIZE_MESSAGE;
-  videoId: string;
-  videoTitle: string;
-  language: string;
-  comments: Array<{ text: string; isReply: boolean }>;
+export type AiUploadMessage = { type: typeof AI_UPLOAD_MESSAGE; uploadId: string } & (
+  | { phase: 'begin'; task: AiTask }
+  | { phase: 'comments'; comments: ModelComment[] }
+  | { phase: 'run' }
+);
+
+interface AiFailure {
+  message: string;
+  name?: string;
+  status?: number;
 }
 
-export interface ChatTurn {
-  role: 'user' | 'assistant';
-  text: string;
-}
-
-export interface ChatRequest {
-  type: typeof CHAT_MESSAGE;
-  videoId: string;
-  videoTitle: string;
-  language: string;
-  question: string;
-  history: ChatTurn[];
-  comments: Array<{ text: string; isReply: boolean }>;
-}
-
-export interface CloudChatAnswer {
-  text: string;
-  commentCount: number;
-  model: string;
-}
-
-type SummarizeResponse =
-  | { ok: true; summary: CloudSummary }
-  | {
-      ok: false;
-      errorMessage: string;
-      errorName?: string;
-      status?: number;
-    };
+type AiRunMessage = { type: typeof AI_RUN_MESSAGE; uploadId: string } & (
+  | { event: 'alive' }
+  | { event: 'progress'; done: number; total: number }
+  | { event: 'done'; result: AiResult }
+  | { event: 'failed'; failure: AiFailure }
+);
 
 export class CloudSummaryRequestError extends Error {
   constructor(
@@ -108,358 +86,156 @@ async function readToken(): Promise<string> {
   return import.meta.env.WXT_SUMMARY_API_TOKEN?.trim() ?? '';
 }
 
-function apiHeaders(token: string): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+/** Asks our API for a summary or an answer. Runs in the background. */
+async function requestResult(
+  { kind, ...task }: AiTask,
+  comments: ModelComment[],
+  signal: AbortSignal,
+  onProgress: OnProgress,
+): Promise<AiResult> {
+  if (comments.length === 0) throw new Error('No comments were found to summarize.');
 
-/** Every AI reply says what is left this month, or that the sign-in has ended. */
-async function updateAccount(token: string, payload: AccountApiResponse): Promise<void> {
+  const token = await readToken();
+  const { status, payload } = await sendAiRequest({
+    url: getBackendUrl(kind === 'summary' ? '/summarize' : '/chat'),
+    token,
+    body: { ...task, comments },
+    signal,
+    onProgress,
+  });
+
+  // Every AI reply says what is left this month, or that the sign-in has ended.
   if (payload.code === 'SIGN_IN') await forgetToken(token);
-  else if (payload.account) await saveAccountStatus(token, payload.account);
+  else if (payload.account) await saveAccountStatus(token, payload.account as AccountStatus);
+
+  const { error, usedComments, notes } = payload;
+  if (status !== 200) {
+    throw new CloudSummaryRequestError(
+      status,
+      typeof error === 'string' && error ? error : 'The AI service returned an error.',
+    );
+  }
+  const text = kind === 'summary' ? payload.summary : payload.answer;
+  if (typeof text !== 'string' || !text.trim() || typeof payload.commentCount !== 'number') {
+    throw new Error('The AI service returned an invalid response.');
+  }
+  if (kind === 'summary' && !token) await countGuestSummary();
+
+  return {
+    text: text.trim(),
+    commentCount: payload.commentCount,
+    usedComments: typeof usedComments === 'number' ? usedComments : undefined,
+    notes: typeof notes === 'string' ? notes : undefined,
+    model: typeof payload.model === 'string' ? payload.model : 'AI',
+  };
 }
 
-/** How much comment text the backend accepts now, in bytes. */
-export async function fetchCommentLimit(): Promise<number> {
-  try {
-    const response = await fetch(getBackendUrl('/info'), { signal: AbortSignal.timeout(5_000) });
-    const { commentBytes } = (await response.json()) as { commentBytes?: unknown };
-    if (typeof commentBytes === 'number' && commentBytes > 0) return commentBytes;
-  } catch {
-    // If the backend is down, the request itself says so.
-  }
-  return DEFAULT_COMMENT_BYTES;
-}
-
-export async function performSummaryFetch(
-  comments: Array<{ text: string; isReply: boolean }>,
-  videoId: string,
-  videoTitle: string,
-  language: string,
-  totalComments = comments.length,
-): Promise<CloudSummary> {
-  if (comments.length === 0) {
-    throw new Error('There are no captured comments to summarize.');
-  }
-
+/** Runs in the background, and tells the page that asked how it goes. */
+export async function runAiTask(
+  uploadId: string,
+  task: AiTask,
+  comments: ModelComment[],
+  sendToPage: (message: unknown) => Promise<unknown>,
+): Promise<void> {
   const controller = new AbortController();
-  const timeout = globalThis.setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS,
-  );
+  const tell = async (event: DistributiveOmit<AiRunMessage, 'type' | 'uploadId'>) => {
+    const heard = await sendToPage({ type: AI_RUN_MESSAGE, uploadId, ...event }).catch(() => false);
+    // The page is gone, so nobody would get the answer.
+    if (heard !== true) controller.abort();
+  };
 
+  const heartbeat = setInterval(() => void tell({ event: 'alive' }), HEARTBEAT_MS);
   try {
-    const token = await readToken();
-    const response = await fetch(getBackendUrl('/summarize'), {
-      method: 'POST',
-      headers: apiHeaders(token),
-      body: JSON.stringify({
-        videoId,
-        videoTitle,
-        language,
-        totalComments,
-        comments,
-      }),
-      signal: controller.signal,
+    const result = await requestResult(task, comments, controller.signal, (done, total) => {
+      void tell({ event: 'progress', done, total });
     });
-
-    let payload: SummaryApiResponse = {};
-    try {
-      payload = (await response.json()) as SummaryApiResponse;
-    } catch {
-      // The status-specific message below is more useful than a JSON error.
-    }
-    await updateAccount(token, payload);
-
-    if (!response.ok) {
-      throw new CloudSummaryRequestError(
-        response.status,
-        payload.error || 'The summary service returned an error.',
-      );
-    }
-
-    if (
-      typeof payload.summary !== 'string' ||
-      !payload.summary.trim() ||
-      typeof payload.commentCount !== 'number'
-    ) {
-      throw new Error('The summary service returned an invalid response.');
-    }
-    if (!token) await countGuestSummary();
-
-    return {
-      text: payload.summary.trim(),
-      commentCount: payload.commentCount,
-      usedComments: payload.usedComments,
-      model: payload.model || 'AI',
-    };
+    await tell({ event: 'done', result });
+  } catch (error) {
+    const { message, name, status } = error as Partial<CloudSummaryRequestError>;
+    await tell({
+      event: 'failed',
+      failure: { message: message || 'The comments could not be summarized.', name, status },
+    });
   } finally {
-    globalThis.clearTimeout(timeout);
+    clearInterval(heartbeat);
   }
 }
 
-export async function uploadCommentsForModel(options: {
-  kind: 'summary' | 'chat';
-  videoId: string;
-  videoTitle: string;
-  language: string;
-  comments: YouTubeComment[];
-  question?: string;
-  history?: ChatTurn[];
-  yieldBetween?: () => Promise<void>;
-}): Promise<CloudSummary | CloudChatAnswer> {
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+function toError({ message, name, status }: AiFailure): Error {
+  if (name === 'SummaryBackendNotConfiguredError') return new SummaryBackendNotConfiguredError();
+  if (name === 'AbortError') return new DOMException(message, name);
+  if (name === 'TypeError') return new TypeError(message);
+  return status === undefined ? new Error(message) : new CloudSummaryRequestError(status, message);
+}
+
+/**
+ * What the AI gets to see of the comments. `listed` is every thread in display
+ * order, each parent followed by its replies.
+ */
+export function toModelComments(listed: YouTubeComment[], pageLanguage: string): ModelComment[] {
+  return listed.flatMap(({ text, isReply, likeCount }) => {
+    // A comment can be only an image or a sticker YouTube returns no text for.
+    if (!text.trim()) return [];
+    return [{ text: text.trim(), isReply, likes: parseLikeCount(likeCount, pageLanguage) || undefined }];
+  });
+}
+
+/** Sends a task and all comments to the background, and waits for the result. Runs in the page. */
+export async function askAi(
+  task: AiTask,
+  comments: ModelComment[],
+  onProgress: OnProgress = () => {},
+): Promise<AiResult> {
   const uploadId = crypto.randomUUID();
-  const fail = (response: { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined, fallback: string): never => {
-    if (response?.errorName === 'SummaryBackendNotConfiguredError') {
-      throw new SummaryBackendNotConfiguredError();
+  const send = async (part: DistributiveOmit<AiUploadMessage, 'type' | 'uploadId'>) => {
+    const message = { type: AI_UPLOAD_MESSAGE, uploadId, ...part };
+    if ((await browser.runtime.sendMessage(message)) !== true) {
+      throw new TypeError('The background did not answer.');
     }
-    if (typeof response?.status === 'number') {
-      throw new CloudSummaryRequestError(response.status, response.errorMessage || fallback);
-    }
-    if (response?.errorName === 'AbortError') {
-      throw new DOMException(response.errorMessage || fallback, 'AbortError');
-    }
-    throw new Error(response?.errorMessage || fallback);
   };
 
-  const begin = (await browser.runtime.sendMessage({
-    type: SUMMARY_UPLOAD_MESSAGE,
-    phase: 'begin',
-    uploadId,
-    kind: options.kind,
-    videoId: options.videoId,
-    videoTitle: options.videoTitle,
-    language: options.language,
-    question: options.question,
-    history: options.history,
-    // A comment that is only a picture has nothing to read, so it does not count.
-    totalComments: options.comments.filter(({ text }) => text.trim()).length,
-  })) as
-    | {
-        ok?: boolean;
-        commentBytes?: number;
-        errorMessage?: string;
-        errorName?: string;
-        status?: number;
-      }
-    | undefined;
-  if (!begin?.ok) fail(begin, 'The summary backend could not be reached.');
-
-  const selected = selectCommentsForModel(
-    options.comments,
-    begin?.commentBytes ?? DEFAULT_COMMENT_BYTES,
-  );
-
-  for (let index = 0; index < selected.length; index += 400) {
-    const comments = selected.slice(index, index + 400);
-    const chunk = (await browser.runtime.sendMessage({
-      type: SUMMARY_UPLOAD_MESSAGE,
-      phase: 'chunk',
-      uploadId,
-      kind: options.kind,
-      comments,
-    })) as { ok?: boolean; errorMessage?: string; errorName?: string; status?: number } | undefined;
-    if (!chunk?.ok) fail(chunk, 'The summary backend could not be reached.');
-    if (options.yieldBetween) await options.yieldBetween();
-  }
-
-  const finished = (await browser.runtime.sendMessage({
-    type: SUMMARY_UPLOAD_MESSAGE,
-    phase: 'finish',
-    uploadId,
-    kind: options.kind,
-  })) as
-    | {
-        ok?: boolean;
-        summary?: CloudSummary;
-        answer?: CloudChatAnswer;
-        errorMessage?: string;
-        errorName?: string;
-        status?: number;
-      }
-    | undefined;
-  const ready = finished ?? { ok: false };
-  if (!ready.ok) fail(finished, 'The comments could not be summarized.');
-  if (options.kind === 'summary' && ready.summary) return ready.summary;
-  if (options.kind === 'chat' && ready.answer) return ready.answer;
-  throw new Error('The summary service returned an invalid response.');
-}
-
-export async function summarizeCommentsInCloud(
-  comments: YouTubeComment[],
-  videoId: string,
-  videoTitle: string,
-  language: string,
-): Promise<CloudSummary> {
-  const request: SummarizeRequest = {
-    type: SUMMARIZE_MESSAGE,
-    videoId,
-    videoTitle,
-    language,
-    comments: comments.map((comment) => ({
-      text: comment.text,
-      isReply: comment.isReply,
-    })),
-  };
-
-  const response = (await browser.runtime.sendMessage(
-    request,
-  )) as SummarizeResponse | undefined;
-
-  if (!response) {
-    throw new TypeError('The summary backend could not be reached.');
-  }
-
-  if (response.ok) return response.summary;
-
-  if (response.errorName === 'SummaryBackendNotConfiguredError') {
-    throw new SummaryBackendNotConfiguredError();
-  }
-
-  if (typeof response.status === 'number') {
-    throw new CloudSummaryRequestError(response.status, response.errorMessage);
-  }
-
-  if (response.errorName === 'AbortError') {
-    const error = new DOMException(response.errorMessage, 'AbortError');
-    throw error;
-  }
-
-  throw new Error(response.errorMessage);
-}
-
-interface ChatApiResponse extends AccountApiResponse {
-  answer?: string;
-  commentCount?: number;
-  model?: string;
-  error?: string;
-}
-
-type ChatResponse =
-  | { ok: true; answer: CloudChatAnswer }
-  | {
-      ok: false;
-      errorMessage: string;
-      errorName?: string;
-      status?: number;
-    };
-
-export async function performChatFetch(
-  comments: Array<{ text: string; isReply: boolean }>,
-  videoId: string,
-  videoTitle: string,
-  question: string,
-  history: ChatTurn[],
-  language: string,
-  totalComments = comments.length,
-): Promise<CloudChatAnswer> {
-  if (comments.length === 0) {
-    throw new Error('There are no captured comments to ask about.');
-  }
-
-  const controller = new AbortController();
-  const timeout = globalThis.setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS,
-  );
-
+  let onMessage: Parameters<typeof browser.runtime.onMessage.addListener>[0] | undefined;
+  let checks: ReturnType<typeof setInterval> | undefined;
   try {
-    const token = await readToken();
-    const response = await fetch(getBackendUrl('/chat'), {
-      method: 'POST',
-      headers: apiHeaders(token),
-      body: JSON.stringify({
-        videoId,
-        videoTitle,
-        language,
-        question,
-        history,
-        totalComments,
-        comments,
-      }),
-      signal: controller.signal,
+    const result = new Promise<AiResult>((resolve, reject) => {
+      let silentChecks = 0;
+      onMessage = (message: unknown, _sender: unknown, reply: (heard: boolean) => void) => {
+        const update = message as AiRunMessage;
+        if (update?.type !== AI_RUN_MESSAGE || update.uploadId !== uploadId) return undefined;
+        reply(true);
+        silentChecks = 0;
+        if (update.event === 'progress') onProgress(update.done, update.total);
+        if (update.event === 'done') resolve(update.result);
+        if (update.event === 'failed') reject(toError(update.failure));
+        return undefined;
+      };
+      browser.runtime.onMessage.addListener(onMessage);
+      // Counted instead of timed. After a tab was frozen, the first check comes
+      // before the messages that were waiting for it.
+      checks = setInterval(() => {
+        silentChecks += 1;
+        if (silentChecks < MAX_SILENT_CHECKS) return;
+        reject(new DOMException('The background went silent.', 'AbortError'));
+      }, HEARTBEAT_MS);
     });
+    // Its failure is handled below, also when sending fails first.
+    result.catch(() => {});
 
-    let payload: ChatApiResponse = {};
-    try {
-      payload = (await response.json()) as ChatApiResponse;
-    } catch {
-      // The status-specific message below is more useful than a JSON error.
+    await send({ phase: 'begin', task });
+    for (let index = 0; index < comments.length; index += COMMENTS_PER_MESSAGE) {
+      await send({
+        phase: 'comments',
+        comments: comments.slice(index, index + COMMENTS_PER_MESSAGE),
+      });
     }
-    await updateAccount(token, payload);
-
-    if (!response.ok) {
-      throw new CloudSummaryRequestError(
-        response.status,
-        payload.error || 'The chat service returned an error.',
-      );
-    }
-
-    if (
-      typeof payload.answer !== 'string' ||
-      !payload.answer.trim() ||
-      typeof payload.commentCount !== 'number'
-    ) {
-      throw new Error('The chat service returned an invalid response.');
-    }
-
-    return {
-      text: payload.answer.trim(),
-      commentCount: payload.commentCount,
-      model: payload.model || 'AI',
-    };
+    await send({ phase: 'run' });
+    return await result;
   } finally {
-    globalThis.clearTimeout(timeout);
+    clearInterval(checks);
+    if (onMessage) browser.runtime.onMessage.removeListener(onMessage);
   }
-}
-
-export async function askCommentsInCloud(
-  comments: YouTubeComment[],
-  videoId: string,
-  videoTitle: string,
-  question: string,
-  history: ChatTurn[],
-  language: string,
-): Promise<CloudChatAnswer> {
-  const request: ChatRequest = {
-    type: CHAT_MESSAGE,
-    videoId,
-    videoTitle,
-    language,
-    question,
-    history,
-    comments: comments.map((comment) => ({
-      text: comment.text,
-      isReply: comment.isReply,
-    })),
-  };
-
-  const response = (await browser.runtime.sendMessage(
-    request,
-  )) as ChatResponse | undefined;
-
-  if (!response) {
-    throw new TypeError('The summary backend could not be reached.');
-  }
-
-  if (response.ok) return response.answer;
-
-  if (response.errorName === 'SummaryBackendNotConfiguredError') {
-    throw new SummaryBackendNotConfiguredError();
-  }
-
-  if (typeof response.status === 'number') {
-    throw new CloudSummaryRequestError(response.status, response.errorMessage);
-  }
-
-  if (response.errorName === 'AbortError') {
-    const error = new DOMException(response.errorMessage, 'AbortError');
-    throw error;
-  }
-
-  throw new Error(response.errorMessage);
 }
 
 export function getCloudSummaryErrorMessage(error: unknown): string {

@@ -1,0 +1,62 @@
+import type { MonthlyBudget, Reservation } from './budget.js';
+import { AiError } from './errors.js';
+import type { UsageCounter } from './limits.js';
+
+/** What a piece of work may use at most. */
+export interface Estimate {
+  calls: number;
+  /** In millionths of a dollar. */
+  ceiling: number;
+}
+
+export interface AllowanceSources {
+  budget: MonthlyBudget;
+  dailyCalls: UsageCounter;
+}
+
+/**
+ * The AI calls and the money for one summary or question. All of it is set
+ * aside before the first call, so a long thread is refused at once instead of
+ * running out after most of it was paid for. Only repeated calls ask for more.
+ */
+export class Allowance {
+  private constructor(
+    private readonly dailyCalls: UsageCounter,
+    private readonly money: Reservation,
+    private calls: number,
+  ) {}
+
+  static async open(
+    { budget, dailyCalls }: AllowanceSources,
+    { calls, ceiling }: Estimate,
+  ): Promise<Allowance> {
+    const money = await budget.reserve(ceiling);
+    if (!dailyCalls.take('all', calls)) {
+      money.release();
+      throw dailyLimit();
+    }
+    return new Allowance(dailyCalls, money, calls);
+  }
+
+  /** Returns the function to pass what the call did cost to. */
+  async startCall(ceiling: number): Promise<(microUsd?: number) => void> {
+    const settle = await this.money.take(ceiling);
+    if (this.calls > 0) this.calls -= 1;
+    else if (!this.dailyCalls.take('all')) {
+      settle(0);
+      throw dailyLimit();
+    }
+    return settle;
+  }
+
+  close(): void {
+    this.dailyCalls.refund('all', this.calls);
+    this.calls = 0;
+    this.money.release();
+  }
+}
+
+function dailyLimit(): AiError {
+  console.error('DAILY_AI_CALL_LIMIT reached. No more AI calls until midnight UTC.');
+  return new AiError('DAILY_LIMIT');
+}

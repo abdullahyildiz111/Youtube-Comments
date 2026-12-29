@@ -131,6 +131,18 @@ export interface CommentPatch {
   replyCount?: string | null;
 }
 
+/** A summary or answer the AI is working on. */
+export interface AiRun {
+  videoId: string;
+  language: string;
+  /** Missing for a summary. */
+  question?: string;
+  startedAt: number;
+  done: number;
+  /** Steps of a long thread, or 0 when it is a single one. */
+  total: number;
+}
+
 export interface CommentsSnapshot {
   videoId: string | null;
   videoTitle: string;
@@ -147,6 +159,10 @@ export interface CommentsSnapshot {
   loadAllCount: number | null;
   autoPhase: AutoSummarizePhase;
   autoError: string | null;
+  // What the AI is working on for this video, whoever asked for it.
+  aiRuns: AiRun[];
+  // Why the last summary of this video failed, until the next one is started.
+  summaryError: { language: string; message: string } | null;
   sortOrder: CommentSortOrder;
   hideFilteredComments: boolean;
   // Threads YouTube's Top ranking leaves out, whether or not they are hidden.
@@ -179,12 +195,14 @@ export type CollectorRequest =
     }
   | {
       type: typeof COMMENT_MESSAGES.summarizeLoaded;
+      // The video the popup shows. The tab can already be at the next one.
+      videoId: string;
       language?: string;
     }
   | {
       type: typeof COMMENT_MESSAGES.chatAboutComments;
+      videoId: string;
       question: string;
-      history: Array<{ role: 'user' | 'assistant'; text: string }>;
       language?: string;
     }
   | {

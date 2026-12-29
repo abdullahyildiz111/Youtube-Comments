@@ -53,8 +53,8 @@ describe('website', () => {
     for (const headers of [{ Accept: '*/*' }, {}] as Array<Record<string, string>>) {
       assert.match(await (await app.request('/', { headers })).text(), /^<!doctype html>/);
     }
-    const info = (await (await app.request('/info')).json()) as { commentBytes: number };
-    assert.ok(info.commentBytes > 0);
+    const info = (await (await app.request('/info')).json()) as { health: string };
+    assert.equal(info.health, '/health');
   });
 
   it('tells search engines where the pages are', async () => {

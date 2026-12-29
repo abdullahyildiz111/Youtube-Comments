@@ -1,25 +1,44 @@
-import type { AiGate } from './ai-gate.js';
-import type { MonthlyBudget } from './budget.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { AiGate, CallOptions } from './ai-gate.js';
+import type { Allowance } from './allowance.js';
+import { FEWEST_BYTES_PER_TOKEN } from './chunks.js';
 import type { AppConfig } from './config.js';
-import { AiError } from './errors.js';
-import type { UsageCounter } from './limits.js';
+import { AiError, stopError } from './errors.js';
+import { parseNotes } from './notes.js';
 import type { Prompt } from './prompts.js';
 import { providers, type AiCall } from './providers.js';
 import type { AnswerFormat } from './types.js';
 
-// A paragraph or a short answer is a few hundred tokens. Thought tokens count
-// against this too, so it leaves room for them, and it bounds what one call can
-// cost: output is several times the price of input.
-const MAX_OUTPUT_TOKENS = 2_048;
+// One of many calls that read a long thread is worth more patience than a
+// request somebody is waiting for, which can simply be sent again.
 const MAX_ATTEMPTS = 2;
-// No common alphabet comes close to this many tokens for its bytes.
-const FEWEST_BYTES_PER_TOKEN = 2;
+const MAX_PATIENT_ATTEMPTS = 5;
+const MAX_RETRY_DELAY_MS = 30_000;
 
-interface AiDependencies {
+interface FormatSettings {
+  temperature: number;
+  /**
+   * Thought tokens count against this too, so it leaves room for them. It also
+   * bounds what one call can cost: output is several times the price of input.
+   */
+  maxOutputTokens: number;
+  /** Tidies up what the model wrote. Empty if it is of no use. */
+  clean: (raw: string) => string;
+}
+
+const FORMATS: Record<AnswerFormat, FormatSettings> = {
+  paragraph: { temperature: 0.4, maxOutputTokens: 2_048, clean: normalizeParagraph },
+  answer: { temperature: 0.5, maxOutputTokens: 2_048, clean: normalizeAnswer },
+  notes: {
+    temperature: 0.2,
+    maxOutputTokens: 4_096,
+    clean: (raw) => (parseNotes(raw, 0) ? raw.trim() : ''),
+  },
+};
+
+export interface AiDependencies {
   config: AppConfig;
   gate: AiGate;
-  dailyCalls: UsageCounter;
-  budget: MonthlyBudget;
 }
 
 function normalizeParagraph(value: string): string {
@@ -61,46 +80,73 @@ function errorDetail(body: string): string {
   return message.replace(/\s+/g, ' ').trim().slice(0, 180);
 }
 
+// How the services say that a model reads less than it was given.
+const TOO_LONG =
+  /context[ _](?:length|window)|maximum context|input token count|too many tokens|(?:prompt|input) is too long/i;
+
 function failure(status: number, headers: Headers, body: string): AiError {
   console.error('AI request failed', status, body.slice(0, 500));
-  if (status === 429 || status === 502 || status === 503) {
+  if (status === 429 || status === 502 || status === 503 || status === 529) {
     const delayMs = quotedRetryDelayMs(headers, body);
     if (status === 429 && isDailyQuota(body, delayMs)) return new AiError('DAILY_LIMIT');
     return new AiError('BUSY', '', delayMs ?? (status === 429 ? 15_000 : 3_000));
   }
+  if ((status === 400 || status === 413) && TOO_LONG.test(body)) return new AiError('TOO_LONG');
   // A wrong key or an empty balance is ours to fix, not something to show people.
   const isOurs = status === 401 || status === 402 || status === 403;
-  return new AiError('FAILED', isOurs ? '' : errorDetail(body));
+  const canPass = status >= 500 || status === 408;
+  return new AiError('FAILED', isOurs ? '' : errorDetail(body), canPass ? 1_000 : 0);
 }
 
-/** The most a call should cost, in millionths of a dollar. */
-export function priceCeiling(config: AppConfig, prompt: Prompt): number {
-  const bytes = Buffer.byteLength(prompt.system + prompt.shared + prompt.task);
+/** The most one call should cost for a prompt of this size, in millionths of a dollar. */
+export function priceCeiling(config: AppConfig, promptBytes: number, format: AnswerFormat): number {
   return (
-    (bytes / FEWEST_BYTES_PER_TOKEN) * config.aiInputPrice +
-    MAX_OUTPUT_TOKENS * config.aiOutputPrice
+    (promptBytes / FEWEST_BYTES_PER_TOKEN) * config.aiInputPrice +
+    FORMATS[format].maxOutputTokens * config.aiOutputPrice
   );
 }
 
-/** One AI call, repeated once if the service was briefly busy or returned nothing. */
+export const promptBytes = ({ system, shared, task }: Prompt) =>
+  Buffer.byteLength(system) + Buffer.byteLength(shared) + Buffer.byteLength(task);
+
+function isWorthRepeating(error: unknown, attempt: number, patient: boolean): boolean {
+  if (!(error instanceof AiError)) return false;
+  switch (error.code) {
+    case 'BUSY':
+      break;
+    case 'FAILED':
+      if (error.retryAfterMs === 0) return false;
+      break;
+    case 'TIMEOUT':
+      if (!patient) return false;
+      break;
+    case 'EMPTY':
+      // The model did read all of it, and that is what costs money.
+      return attempt < MAX_ATTEMPTS;
+    default:
+      return false;
+  }
+  return attempt < (patient ? MAX_PATIENT_ATTEMPTS : MAX_ATTEMPTS);
+}
+
+/** One AI call, repeated if the service was briefly busy or returned nothing useful. */
 export async function generateText(
-  { config, gate, dailyCalls, budget }: AiDependencies,
+  { config, gate }: AiDependencies,
+  allowance: Allowance,
   prompt: Prompt,
   format: AnswerFormat,
-  signal?: AbortSignal,
+  options: CallOptions = {},
 ): Promise<string> {
+  const { signal, patient = false } = options;
+  const ceiling = priceCeiling(config, promptBytes(prompt), format);
+
   for (let attempt = 1; ; attempt += 1) {
     // Being turned away by the gate is final. Only a call the service answered
     // badly is worth repeating.
     let reachedAi = false;
     try {
       return await gate.run(async () => {
-        const settle = await budget.reserve(priceCeiling(config, prompt));
-        if (!dailyCalls.take('all')) {
-          settle(0);
-          console.error('DAILY_AI_CALL_LIMIT reached. No more AI calls until midnight UTC.');
-          throw new AiError('DAILY_LIMIT');
-        }
+        const settle = await allowance.startCall(ceiling);
         reachedAi = true;
         // Stays unknown when a call is cut off. The service may still bill for it.
         let cost: number | undefined;
@@ -114,13 +160,18 @@ export async function generateText(
         } finally {
           settle(cost);
         }
-      }, signal);
+      }, options);
     } catch (error) {
-      const canRetry =
-        reachedAi &&
-        error instanceof AiError &&
-        (error.code === 'BUSY' || error.code === 'EMPTY');
-      if (!canRetry || attempt >= MAX_ATTEMPTS) throw error;
+      if (!reachedAi || signal?.aborted || !isWorthRepeating(error, attempt, patient)) throw error;
+      // The gate already waits as long as a busy service asked for. Somebody who
+      // waits for a single call should not have to wait for more than that.
+      const { code } = error as AiError;
+      if (code === 'EMPTY' || (code === 'BUSY' && !patient)) continue;
+      const delay = Math.min(config.aiRetryDelayMs * 2 ** (attempt - 1), MAX_RETRY_DELAY_MS);
+      // Not all at the same moment, or calls that failed together fail together again.
+      await sleep(delay * (0.5 + Math.random()), undefined, { signal }).catch(() => {
+        throw stopError(signal!);
+      });
     }
   }
 }
@@ -133,11 +184,8 @@ async function callAi(
   reportCost: (microUsd: number) => void,
 ): Promise<string> {
   const provider = providers[config.aiProvider];
-  const call: AiCall = {
-    prompt,
-    temperature: format === 'answer' ? 0.5 : 0.4,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-  };
+  const { temperature, maxOutputTokens, clean } = FORMATS[format];
+  const call: AiCall = { prompt, temperature, maxOutputTokens };
   const timeout = AbortSignal.timeout(config.aiTimeoutMs);
   const startedAt = Date.now();
 
@@ -176,17 +224,17 @@ async function callAi(
       throw failure(error.status, response.headers, error.message);
     }
 
-    const text = format === 'answer' ? normalizeAnswer(raw) : normalizeParagraph(raw);
+    const text = clean(raw);
     if (!text) {
-      console.error('The AI service returned no text', stopReason);
+      console.error('The AI service returned nothing useful', stopReason);
       throw new AiError('EMPTY');
     }
     return text;
   } catch (error) {
     if (error instanceof AiError) throw error;
-    if (signal?.aborted) throw new AiError('CANCELLED');
+    if (signal?.aborted) throw stopError(signal);
     if (timeout.aborted) throw new AiError('TIMEOUT');
     console.error('The AI service could not be reached', error);
-    throw new AiError('FAILED');
+    throw new AiError('FAILED', '', 1_000);
   }
 }

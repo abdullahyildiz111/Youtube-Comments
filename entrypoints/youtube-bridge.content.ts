@@ -19,6 +19,7 @@ export default defineContentScript({
   runAt: 'document_start',
 
   main() {
+    let allowed = false;
     let activeRequestId = '';
     let activeCountVideoId = '';
     let countInFlightVideoId = '';
@@ -87,6 +88,7 @@ export default defineContentScript({
 
     let lastCountVideoId = '';
     const syncListedCount = () => {
+      if (!allowed) return;
       const videoId = currentVideoId();
       if (!videoId || videoId === lastCountVideoId) return;
       lastCountVideoId = videoId;
@@ -112,6 +114,13 @@ export default defineContentScript({
       if (!data || typeof data !== 'object' || !('type' in data) || typeof data.type !== 'string') {
         return;
       }
+
+      if (data.type === INNERTUBE_BRIDGE.allow) {
+        allowed = true;
+        syncListedCount();
+        return;
+      }
+      if (!allowed) return;
 
       if (data.type === INNERTUBE_BRIDGE.clientRequest) {
         window.postMessage(
@@ -228,7 +237,6 @@ export default defineContentScript({
     });
 
     publishReady();
-    syncListedCount();
 
     let hiddenAt = 0;
     const wakeBridge = (cancelLoad: boolean) => {

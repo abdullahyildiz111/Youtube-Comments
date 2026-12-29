@@ -44,18 +44,19 @@ export class UsageCounter {
     this.counts.clear();
   }
 
-  take(key: string, now = Date.now()): boolean {
+  /** Counts all of `amount` or, when that would pass the limit, none of it. */
+  take(key: string, amount = 1, now = Date.now()): boolean {
     this.roll(now);
     const used = this.counts.get(key) ?? 0;
-    if (used >= this.limit) return false;
-    this.counts.set(key, used + 1);
+    if (used + amount > this.limit) return false;
+    this.counts.set(key, used + amount);
     return true;
   }
 
-  /** Gives one back when the request never reached the AI. */
-  refund(key: string, now = Date.now()): void {
+  /** Gives back what was not used after all. */
+  refund(key: string, amount = 1, now = Date.now()): void {
     this.roll(now);
     const used = this.counts.get(key) ?? 0;
-    if (used > 0) this.counts.set(key, used - 1);
+    if (used > 0) this.counts.set(key, Math.max(0, used - amount));
   }
 }

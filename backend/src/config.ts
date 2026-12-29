@@ -1,9 +1,6 @@
 import type { providers } from './providers.js';
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-// The extension asks for this number, so it can change without a new release.
-const DEFAULT_COMMENT_BYTES = 120_000;
-const MAX_COMMENT_BYTES = 1_000_000;
 
 export interface AppConfig {
   /** Follows from the model: OpenRouter's names are like "company/model", Google's have no slash. */
@@ -11,11 +8,17 @@ export interface AppConfig {
   aiModel: string;
   aiApiKey: string;
   aiApiBase: string;
+  /** Longest one AI call may take. */
   aiTimeoutMs: number;
+  /** Longest a summary or answer may take, with all its calls. */
+  aiRunTimeoutMs: number;
   /** How long the model may think first: none, minimal, low... Not every model takes every value. */
   aiEffort: string;
-  /** Comment text one request may carry, in bytes. This is what makes its price predictable. */
-  commentBytes: number;
+  /**
+   * The most comments one AI call reads, in tokens. Longer threads are read in
+   * several calls. It has to fit into what the model reads at once.
+   */
+  aiChunkTokens: number;
   extensionApiToken: string;
   /** Where accounts are kept. Without it there are no accounts, only limits per IP. */
   pocketBaseUrl: string;
@@ -58,6 +61,8 @@ export interface AppConfig {
   aiMaxConcurrent: number;
   /** Pause between starting two AI calls. Gemini's free tier needs one, paid use does not. */
   aiRequestGapMs: number;
+  /** Pause before a failed call is repeated. It doubles each time. */
+  aiRetryDelayMs: number;
   /** Requests allowed to wait for a free slot before the rest are turned away. */
   aiMaxQueue: number;
   /** Longest a request waits for a slot. */
@@ -92,12 +97,10 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     aiApiBase: viaOpenRouter
       ? 'https://openrouter.ai/api/v1'
       : 'https://generativelanguage.googleapis.com/v1beta',
-    aiTimeoutMs: 60_000,
+    aiTimeoutMs: 120_000,
+    aiRunTimeoutMs: 15 * 60_000,
     aiEffort: env.AI_EFFORT?.trim().toLowerCase() || (viaOpenRouter ? 'none' : 'minimal'),
-    commentBytes: Math.min(
-      wholeNumber(env.AI_COMMENT_BYTES, DEFAULT_COMMENT_BYTES, 1_000),
-      MAX_COMMENT_BYTES,
-    ),
+    aiChunkTokens: wholeNumber(env.AI_CHUNK_TOKENS, 150_000, 30_000),
     extensionApiToken: env.EXTENSION_API_TOKEN?.trim() ?? '',
     pocketBaseUrl: webAddress(env.POCKETBASE_URL),
     pocketBaseToken: env.POCKETBASE_TOKEN?.trim() ?? '',
@@ -124,6 +127,7 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     trustedProxyHops: wholeNumber(env.TRUSTED_PROXY_HOPS, 1, 0),
     aiMaxConcurrent: wholeNumber(env.AI_MAX_CONCURRENT, 4, 1),
     aiRequestGapMs: wholeNumber(env.AI_REQUEST_GAP_MS, 4_000, 0),
+    aiRetryDelayMs: 1_000,
     aiMaxQueue: 20,
     aiMaxWaitMs: 20_000,
   };

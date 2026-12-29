@@ -8,6 +8,18 @@ export interface SpendStore {
   save(month: string, microUsd: number): Promise<void>;
 }
 
+/** Money set aside for one summary or question, however many AI calls that takes. */
+export interface Reservation {
+  /**
+   * Sets aside the most one call should cost. Pass what it did cost to the
+   * function this returns, or nothing if that is unknown, which counts it all.
+   * What a call leaves over is there for the next one.
+   */
+  take(ceiling: number): Promise<(microUsd?: number) => void>;
+  /** Gives back the rest. Call it when no call is running any more. */
+  release(): void;
+}
+
 /** Stops AI calls once a calendar month (UTC) has cost the set amount. */
 export class MonthlyBudget {
   private month = '';
@@ -23,30 +35,54 @@ export class MonthlyBudget {
   ) {}
 
   /**
-   * Sets aside the most a call should cost, so calls already running cannot
-   * carry the month past its limit. Pass what it did cost to the function this
-   * returns, or nothing if that is unknown, which counts the whole reservation.
+   * Sets money aside, so that work already running cannot carry the month past
+   * its limit. A call that needs more than is left adds to it, if there is room.
    */
-  async reserve(ceiling: number): Promise<(microUsd?: number) => void> {
-    await this.openMonth();
-    if (this.spent + this.reserved + ceiling > this.limitMicroUsd) {
-      console.error('MONTHLY_AI_BUDGET_USD reached. No more AI calls until next month.');
-      throw new AiError('MONTHLY_BUDGET');
-    }
-    this.reserved += ceiling;
-
-    return (microUsd = ceiling) => {
-      this.reserved -= ceiling;
-      if (microUsd <= 0) return;
-      this.spent += Math.ceil(microUsd);
-      this.save();
+  async reserve(ceiling: number): Promise<Reservation> {
+    await this.setAside(ceiling);
+    let free = ceiling;
+    return {
+      take: async (callCeiling) => {
+        const missing = callCeiling - free;
+        // Spoken for before waiting, or two calls could count on the same money.
+        free = Math.max(0, free - callCeiling);
+        if (missing > 0) {
+          try {
+            await this.setAside(missing);
+          } catch (error) {
+            free += callCeiling - missing;
+            throw error;
+          }
+        }
+        return (microUsd = callCeiling) => {
+          const covered = Math.min(microUsd, callCeiling);
+          this.reserved -= covered;
+          free += callCeiling - covered;
+          if (microUsd <= 0) return;
+          this.spent += Math.ceil(microUsd);
+          this.save();
+        };
+      },
+      release: () => {
+        this.reserved -= free;
+        free = 0;
+      },
     };
   }
 
-  /** Whether less than this part of the month's money is gone. */
-  async isBelow(share: number): Promise<boolean> {
+  /** Whether the month would still be under this part of its limit after spending `extra`. */
+  async isBelow(share: number, extra = 0): Promise<boolean> {
     await this.openMonth();
-    return this.spent + this.reserved < this.limitMicroUsd * share;
+    return this.spent + this.reserved + extra < this.limitMicroUsd * share;
+  }
+
+  private async setAside(amount: number): Promise<void> {
+    await this.openMonth();
+    if (this.spent + this.reserved + amount > this.limitMicroUsd) {
+      console.error('MONTHLY_AI_BUDGET_USD reached. No more AI calls until next month.');
+      throw new AiError('MONTHLY_BUDGET');
+    }
+    this.reserved += amount;
   }
 
   private async openMonth(): Promise<void> {

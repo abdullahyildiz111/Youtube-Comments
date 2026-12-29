@@ -36,10 +36,9 @@ export interface UiCopy {
   privacyNote: string;
   runsInTab: string;
   keepPopupOpen: string;
-  takesSeconds: string;
   tryAgain: string;
   basedOn: string;
-  basedOnTop: string;
+  basedOnPart: string;
   newComments: string;
   cappedAt: string;
   update: string;
@@ -199,10 +198,9 @@ const EN: UiCopy = {
   privacyNote: 'The comments go to our server and an AI service for this. We do not store them.',
   runsInTab: 'This runs in the tab. You can close the popup.',
   keepPopupOpen: 'Fetching the thread in the background. Keep this popup open.',
-  takesSeconds: 'Long threads can take several minutes.',
   tryAgain: 'Try again',
   basedOn: 'Based on {count} comments',
-  basedOnTop: 'Based on the top {used} of {total} comments',
+  basedOnPart: 'Based on {used} of {total} comments, the rest were skipped',
   newComments: 'New comments are available',
   cappedAt: 'Stopped early at {count}',
   update: 'Update',
@@ -327,7 +325,7 @@ const EN: UiCopy = {
   consentRead:
     'On YouTube video pages, the extension reads the video title, the channel and the comments, and loads the rest of the comments from YouTube. This stays in your browser.',
   consentSend:
-    'When you ask for a summary or an answer, or switch on automatic summaries, it sends the comment texts, the video title and ID, and your question to our server, which passes them to an AI service. We do not store them.',
+    'When you ask for a summary or an answer, or switch on automatic summaries, it sends the comment texts and their like counts, the video title and ID, and your question to our server, which passes them to an AI service. We do not store them.',
   consentAccount:
     'If you sign in with Google, we store your name, email address, profile picture, plan and monthly counts.',
   consentPromise: 'We never sell your data or use it for ads.',

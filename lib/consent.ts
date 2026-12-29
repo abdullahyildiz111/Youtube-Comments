@@ -2,7 +2,7 @@ const CONSENT_KEY = 'comment-catcher:consent';
 
 // Raise this when the extension starts to collect more, or to use it differently.
 // Everyone is then asked again.
-const CONSENT_VERSION = 1;
+const CONSENT_VERSION = 2;
 
 function isCurrent(value: unknown): boolean {
   return (value as { version?: unknown } | undefined)?.version === CONSENT_VERSION;

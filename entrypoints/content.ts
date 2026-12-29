@@ -34,12 +34,8 @@ import {
   type LoadAllProgress,
   type LoadAllResult,
 } from '@/lib/innertube-comments';
-import {
-  getCloudSummaryErrorMessage,
-  uploadCommentsForModel,
-  type CloudChatAnswer,
-  type CloudSummary,
-} from '@/lib/cloud-summarizer';
+import { getCloudSummaryErrorMessage } from '@/lib/cloud-summarizer';
+import { PageAi, type CapturedVideo } from '@/lib/page-ai';
 import { isReplyLanguageCode } from '@/lib/languages';
 import { ACCOUNT_KEY } from '@/lib/account';
 import { whenConsented } from '@/lib/consent';
@@ -66,9 +62,9 @@ function debugRepliesEnabled(): boolean {
 }
 import {
   readSummaryCache,
-  saveSummary,
   findCachedSummary,
   loadedCommentsAt,
+  type SavedSummary,
 } from '@/lib/summary-cache';
 
 const COMMENT_RENDERER_SELECTOR = [
@@ -355,6 +351,7 @@ export default defineContentScript({
     let fallbackId = 0;
     let lastPublishedSignature = '';
     let replyStamp = 0;
+    let aiStamp = 0;
     let publishTimer: number | undefined;
     // The order the popup is showing. YouTube resets to "Top" on every video,
     // so this does too.
@@ -525,6 +522,17 @@ export default defineContentScript({
       return listed;
     };
 
+    /** What is loaded now, or null if the person moved on while it was collected. */
+    const captureVideo = async (): Promise<CapturedVideo | null> => {
+      const videoId = activeVideoId;
+      const generation = loadGeneration;
+      const captured = { videoTitle, loadedComments: comments.size };
+      const listed = await collectListedComments();
+      return videoId && videoId === activeVideoId && generation === loadGeneration
+        ? { videoId, ...captured, comments: listed }
+        : null;
+    };
+
     const buildReplyDiagnostics = (limit = 12) => {
       const view = currentView();
       return {
@@ -580,6 +588,8 @@ export default defineContentScript({
         loadAllCount,
         autoPhase,
         autoError,
+        aiRuns: pageAi.runsFor(activeVideoId),
+        summaryError: pageAi.summaryError(activeVideoId),
         sortOrder,
         hideFilteredComments,
         filteredCount: store.hiddenCount(currentView()),
@@ -603,6 +613,7 @@ export default defineContentScript({
         sortOrder,
         hideFilteredComments,
         replyStamp,
+        aiStamp,
       ].join('|');
 
       if (signature === lastPublishedSignature) return;
@@ -704,6 +715,9 @@ export default defineContentScript({
       );
     };
 
+    const allowBridge = () =>
+      window.postMessage({ type: INNERTUBE_BRIDGE.allow }, window.location.origin);
+
     const onPageCountMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) {
         return;
@@ -712,8 +726,9 @@ export default defineContentScript({
       const data = event.data as CommentCountResult | { type?: string } | null;
       if (!data || typeof data !== 'object' || !('type' in data)) return;
 
-      if (data.type === INNERTUBE_BRIDGE.ready && activeVideoId && !totalCommentsLabel) {
-        requestListedCommentCount(activeVideoId, true);
+      if (data.type === INNERTUBE_BRIDGE.ready) {
+        allowBridge();
+        if (activeVideoId && !totalCommentsLabel) requestListedCommentCount(activeVideoId, true);
         return;
       }
 
@@ -724,6 +739,7 @@ export default defineContentScript({
     };
 
     window.addEventListener('message', onPageCountMessage);
+    allowBridge();
 
     const scan = () => {
       const nextVideoId = getYouTubeVideoId(window.location.href);
@@ -1248,15 +1264,7 @@ export default defineContentScript({
       return loadAllInFlight;
     };
 
-    const publishSummary = (summary: {
-      videoId: string;
-      text: string;
-      commentCount: number;
-      usedComments?: number;
-      loadedComments?: number;
-      generatedAt: string;
-      model?: string;
-    }) => {
+    const publishSummary = (summary: SavedSummary) => {
       void browser.runtime.sendMessage({
         type: COMMENT_MESSAGES.summaryReady,
         videoId: summary.videoId,
@@ -1266,85 +1274,18 @@ export default defineContentScript({
       });
     };
 
-    const summarizeLoadedComments = async (
-      language?: string,
-    ): Promise<SummarizeLoadedResponse> => {
-      if (!activeVideoId || comments.size === 0) {
-        return {
-          ok: false,
-          error: 'No comments were found to summarize.',
-        };
-      }
+    const pageAi = new PageAi({
+      capture: captureVideo,
+      pageLanguage: () => document.documentElement.lang,
+      onChange: () => {
+        aiStamp += 1;
+        publishUpdate();
+      },
+      onSummary: publishSummary,
+    });
 
-      const replyLanguage = isReplyLanguageCode(language)
-        ? language
-        : await getReplyLanguage();
-
-      try {
-        const loadedComments = comments.size;
-        const result = (await uploadCommentsForModel({
-          kind: 'summary',
-          videoId: activeVideoId,
-          videoTitle,
-          language: replyLanguage,
-          comments: await collectListedComments(),
-          yieldBetween: yieldToUi,
-        })) as CloudSummary;
-        const summary = {
-          videoId: activeVideoId,
-          text: result.text,
-          commentCount: result.commentCount,
-          usedComments: result.usedComments,
-          loadedComments,
-          generatedAt: new Date().toISOString(),
-          model: result.model,
-          language: replyLanguage,
-        };
-        await saveSummary(summary);
-        publishSummary(summary);
-        return { ok: true, summary };
-      } catch (error: unknown) {
-        return {
-          ok: false,
-          error: getCloudSummaryErrorMessage(error),
-        };
-      }
-    };
-
-    const chatAboutLoadedComments = async (
-      question: string,
-      history: Array<{ role: 'user' | 'assistant'; text: string }>,
-      language?: string,
-    ): Promise<ChatAboutCommentsResponse> => {
-      if (!activeVideoId || comments.size === 0) {
-        return {
-          ok: false,
-          error: 'Load comments first, then ask a question.',
-        };
-      }
-
-      try {
-        const replyLanguage = isReplyLanguageCode(language)
-          ? language
-          : await getReplyLanguage();
-        const result = (await uploadCommentsForModel({
-          kind: 'chat',
-          videoId: activeVideoId,
-          videoTitle,
-          language: replyLanguage,
-          question,
-          history,
-          comments: await collectListedComments(),
-          yieldBetween: yieldToUi,
-        })) as CloudChatAnswer;
-        return { ok: true, answer: result.text };
-      } catch (error: unknown) {
-        return {
-          ok: false,
-          error: getCloudSummaryErrorMessage(error),
-        };
-      }
-    };
+    const languageFor = async (requested: string | undefined) =>
+      isReplyLanguageCode(requested) ? requested : getReplyLanguage();
 
     const setAutoPhase = (phase: AutoSummarizePhase, error: string | null = null) => {
       autoPhase = phase;
@@ -1400,7 +1341,7 @@ export default defineContentScript({
       setAutoPhase('summarizing');
 
       try {
-        const summarized = await summarizeLoadedComments();
+        const summarized = await pageAi.summarize(videoId, replyLanguage);
         if (runId !== autoRunId || activeVideoId !== videoId) return;
 
         if (!summarized.ok) {
@@ -1678,14 +1619,14 @@ export default defineContentScript({
       }
 
       if (request.type === COMMENT_MESSAGES.summarizeLoaded) {
-        return summarizeLoadedComments(request.language);
+        return languageFor(request.language).then((language) =>
+          pageAi.summarize(request.videoId, language),
+        );
       }
 
       if (request.type === COMMENT_MESSAGES.chatAboutComments) {
-        return chatAboutLoadedComments(
-          request.question,
-          request.history,
-          request.language,
+        return languageFor(request.language).then((language) =>
+          pageAi.answer(request.videoId, request.question, language),
         );
       }
 
