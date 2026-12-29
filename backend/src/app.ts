@@ -3,9 +3,10 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
+import type { ContentfulStatusCode, StatusCode } from 'hono/utils/http-status';
 import { Accounts, isRunning, type AccountStatus, type Session, type User } from './accounts.js';
-import { generateText } from './ai.js';
 import { AiGate } from './ai-gate.js';
+import { BodyReader, MAX_BODY_BYTES } from './body.js';
 import { MonthlyBudget, pocketBaseSpendStore } from './budget.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
 import { missingKeyMessage, missingPaddleSettings, type AppConfig } from './config.js';
@@ -14,19 +15,16 @@ import { MinuteLimiter, UsageCounter } from './limits.js';
 import { Paddle, PaddleError } from './paddle.js';
 import type { ActionKind } from './plans.js';
 import { PocketBase } from './pocketbase.js';
-import { buildChatPrompt, buildSummaryPrompt, type Prompt } from './prompts.js';
+import { PROGRESS_TYPE, streamProgress, type Outcome } from './progress.js';
+import type { ThreadRequest } from './prompts.js';
+import { planReading, readThread, type ReadingPlan } from './reading.js';
 import { addSite } from './site.js';
-import type { AnswerFormat, SummaryRequest } from './types.js';
 import {
   validateChatRequest,
   validateSignInFinish,
   validateSignInStart,
   validateSummaryRequest,
 } from './validation.js';
-
-// JSON quoting can double the size of short comments, and the chat history comes
-// on top.
-const maxBodyBytes = (commentBytes: number) => Math.max(1_000_000, commentBytes * 2 + 100_000);
 
 // Several people can share one address, so with accounts this only stops floods.
 const REQUESTS_PER_ADDRESS_PER_MINUTE = 60;
@@ -56,76 +54,82 @@ function bearerToken(context: Context): string {
 }
 
 /** `code` tells the extension what to offer next, whatever the wording. */
-function signInRequired(context: Context) {
-  return context.json(
-    { error: 'Sign in to use AI summaries and questions.', code: 'SIGN_IN' },
-    401,
-  );
-}
+const SIGN_IN: Outcome = {
+  status: 401,
+  body: { error: 'Sign in to use AI summaries and questions.', code: 'SIGN_IN' },
+};
 
-function limitReached(context: Context, kind: ActionKind, account: AccountStatus) {
+const TOO_MANY: Outcome = {
+  status: 429,
+  body: { error: 'Too many summary requests. Please wait a minute.' },
+};
+
+function limitReached(kind: ActionKind, account: AccountStatus): Outcome {
   const what =
     account.plan === 'paid'
       ? 'AI actions'
       : `free ${kind === 'summary' ? 'summaries' : 'questions'}`;
-  return context.json(
-    { error: `You have used all your ${what} for this month.`, code: 'PLAN_LIMIT', account },
-    402,
-  );
+  return {
+    status: 402,
+    body: { error: `You have used all your ${what} for this month.`, code: 'PLAN_LIMIT', account },
+  };
 }
 
-function accountsUnavailable(context: Context, error: unknown) {
+function accountsUnavailable(error: unknown): Outcome {
   console.error('PocketBase request failed', error);
-  return context.json(
-    { error: 'Accounts are unavailable right now. Please try again shortly.' },
-    503,
-  );
+  return {
+    status: 503,
+    body: { error: 'Accounts are unavailable right now. Please try again shortly.' },
+  };
 }
 
-function errorResponse(context: Context, error: unknown, format: AnswerFormat) {
-  const isChat = format === 'answer';
-  const code = error instanceof AiError ? error.code : 'FAILED';
+function aiProblem(error: unknown, kind: ActionKind): Outcome {
+  const isQuestion = kind === 'question';
+  const problem = (status: number, message: string): Outcome => ({
+    status,
+    body: { error: message },
+  });
 
-  switch (code) {
+  switch (error instanceof AiError ? error.code : 'FAILED') {
     case 'DAILY_LIMIT':
-      return context.json(
-        { error: 'The AI limit for today has been reached. Please try again tomorrow.' },
-        429,
-      );
+      return problem(429, 'The AI limit for today has been reached. Please try again tomorrow.');
     case 'MONTHLY_BUDGET':
-      return context.json(
-        { error: 'The AI service has reached its limit for this month. Please try again later.' },
+      return problem(
         503,
+        'The AI service has reached its limit for this month. Please try again later.',
       );
-    case 'BUSY': {
-      const seconds = Math.ceil((error as AiError).retryAfterMs / 1_000);
-      context.header('Retry-After', String(Math.max(1, seconds)));
-      return context.json(
-        { error: 'The AI service is busy. Please try again shortly.' },
-        429,
-      );
-    }
+    case 'BUSY':
+      return {
+        ...problem(429, 'The AI service is busy. Please try again shortly.'),
+        retryAfterSeconds: Math.max(1, Math.ceil((error as AiError).retryAfterMs / 1_000)),
+      };
     case 'TIMEOUT':
-      return context.json({ error: 'The AI service took too long to respond.' }, 504);
+      return problem(504, 'The AI service took too long to respond.');
     case 'EMPTY':
-      return context.json(
-        {
-          error: `The AI service returned an empty ${isChat ? 'answer' : 'summary'}. Please try again.`,
-        },
+      return problem(
         502,
+        `The AI service returned an empty ${isQuestion ? 'answer' : 'summary'}. Please try again.`,
       );
     case 'CANCELLED':
       // The browser has gone, so nobody reads this.
-      return context.body(null, 408);
+      return { status: 408, body: null };
+    case 'TOO_LONG':
     case 'FAILED': {
       if (!(error instanceof AiError)) console.error('Unexpected error', error);
-      const fallback = isChat
+      const fallback = isQuestion
         ? 'The AI service could not answer that question.'
         : 'The AI service could not create a summary.';
       const detail = error instanceof AiError ? error.detail : '';
-      return context.json({ error: detail ? `${fallback} ${detail}` : fallback }, 502);
+      return problem(502, detail ? `${fallback} ${detail}` : fallback);
     }
   }
+}
+
+function send(context: Context, { status, body, retryAfterSeconds }: Outcome): Response {
+  if (retryAfterSeconds) context.header('Retry-After', String(retryAfterSeconds));
+  return body
+    ? context.json(body, status as ContentfulStatusCode)
+    : context.body(null, status as StatusCode);
 }
 
 export function createApp(config: AppConfig) {
@@ -167,13 +171,14 @@ export function createApp(config: AppConfig) {
       maxWaitMs: config.aiMaxWaitMs,
     }),
   };
+  const bodies = new BodyReader();
 
   app.use(
     '*',
     cors({
       origin: (origin) => (EXTENSION_ORIGIN.test(origin) ? origin : null),
       allowMethods: ['GET', 'POST', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowHeaders: ['Content-Type', 'Content-Encoding', 'Accept', 'Authorization'],
       maxAge: 86_400,
     }),
   );
@@ -190,8 +195,6 @@ export function createApp(config: AppConfig) {
       chat: 'POST /chat',
       aiConfigured: Boolean(config.aiApiKey),
       model: config.aiModel,
-      // Tells the extension how much to send.
-      commentBytes: config.commentBytes,
       accounts: Boolean(accounts),
     }),
   );
@@ -220,10 +223,6 @@ export function createApp(config: AppConfig) {
       : null;
   }
 
-  function tooMany(context: Context) {
-    return context.json({ error: 'Too many summary requests. Please wait a minute.' }, 429);
-  }
-
   function reject(context: Context, client: string) {
     if (!config.aiApiKey) {
       console.error(missingKeyMessage(config));
@@ -234,19 +233,21 @@ export function createApp(config: AppConfig) {
     if (wrongOrigin) return wrongOrigin;
 
     // With accounts, the Authorization header carries the person's own token.
-    if (accounts) return addressLimiter.allow(client) ? null : tooMany(context);
+    if (accounts) return addressLimiter.allow(client) ? null : send(context, TOO_MANY);
 
     if (config.extensionApiToken && !sameText(bearerToken(context), config.extensionApiToken)) {
       return context.json({ error: 'Unauthorized.' }, 401);
     }
 
-    return minuteLimiter.allow(client) ? null : tooMany(context);
+    return minuteLimiter.allow(client) ? null : send(context, TOO_MANY);
   }
 
   /** Counts a summary for someone without an account. False if they have to sign in now. */
-  async function takeGuestSummary(client: string): Promise<boolean> {
-    if (!(await ai.budget.isBelow(GUEST_SHARE)) || !guestSummaries.take(client)) return false;
-    if (guestCalls.take('all')) return true;
+  async function takeGuestSummary(client: string, plan: ReadingPlan): Promise<boolean> {
+    if (!(await ai.budget.isBelow(GUEST_SHARE, plan.ceiling)) || !guestSummaries.take(client)) {
+      return false;
+    }
+    if (guestCalls.take('all', plan.calls)) return true;
     guestSummaries.refund(client);
     return false;
   }
@@ -261,12 +262,12 @@ export function createApp(config: AppConfig) {
       if (!accounts) return context.json({ error: 'Not found.' }, 404);
       const wrongOrigin = rejectOrigin(context);
       if (wrongOrigin) return wrongOrigin;
-      if (!addressLimiter.allow(clientOf(context))) return tooMany(context);
+      if (!addressLimiter.allow(clientOf(context))) return send(context, TOO_MANY);
       try {
         await accounts.ready();
         return await handle(context, accounts);
       } catch (error) {
-        return accountsUnavailable(context, error);
+        return send(context, accountsUnavailable(error));
       }
     });
   }
@@ -304,7 +305,7 @@ export function createApp(config: AppConfig) {
     accountRoute(method, path, async (context, accounts) => {
       const token = bearerToken(context);
       const session = token ? await accounts.verify(token) : null;
-      return session ? handle(context, session, accounts) : signInRequired(context);
+      return session ? handle(context, session, accounts) : send(context, SIGN_IN);
     });
   }
 
@@ -389,96 +390,136 @@ export function createApp(config: AppConfig) {
     }
   });
 
-  function aiRoute<T extends SummaryRequest>(
-    path: string,
-    format: AnswerFormat,
-    validate: (body: unknown, commentBytes: number) => T | string,
-    buildPrompt: (request: T) => Prompt,
-    resultKey: 'summary' | 'answer',
-  ): void {
-    const kind: ActionKind = resultKey === 'summary' ? 'summary' : 'question';
-
-    app.post(
-      path,
-      bodyLimit({
-        maxSize: maxBodyBytes(config.commentBytes),
-        onError: (context) => context.json({ error: 'Request body is too large.' }, 413),
-      }),
-      async (context) => {
-        const client = clientOf(context);
-        const rejected = reject(context, client);
-        if (rejected) return rejected;
-
-        let body: unknown;
-        try {
-          body = await context.req.json();
-        } catch {
-          return context.json({ error: 'Request body must be valid JSON.' }, 400);
-        }
-
-        const request = validate(body, config.commentBytes);
-        if (typeof request === 'string') return context.json({ error: request }, 400);
-
-        let user: User | null = null;
-        let account: AccountStatus | undefined;
-        if (accounts) {
-          try {
-            await accounts.ready();
-            const token = bearerToken(context);
-            if (token) {
-              user = (await accounts.verify(token))?.user ?? null;
-              if (!user) return signInRequired(context);
-              if (!minuteLimiter.allow(user.id)) return tooMany(context);
-              const taken = await accounts.take(user, kind);
-              if (!taken.allowed) return limitReached(context, kind, taken.status);
-              account = taken.status;
-            } else if (kind !== 'summary' || !(await takeGuestSummary(client))) {
-              return signInRequired(context);
-            }
-          } catch (error) {
-            return accountsUnavailable(context, error);
-          }
-        } else if (!dailyRequests.take(client)) {
-          return errorResponse(context, new AiError('DAILY_LIMIT'), format);
-        }
-
-        try {
-          const text = await generateText(
-            ai,
-            buildPrompt(request),
-            format,
-            context.req.raw.signal,
-          );
-          return context.json({
-            [resultKey]: text,
-            commentCount: request.totalComments,
-            usedComments: request.comments.length,
-            model: config.aiModel,
-            account,
-          });
-        } catch (error) {
-          const code = error instanceof AiError ? error.code : 'FAILED';
-          if (accounts) {
-            // People only pay for answers they got. Closing the browser halfway
-            // still counts, or it would be a way around the limit.
-            if (code === 'CANCELLED') return errorResponse(context, error, format);
-            if (!user) guestSummaries.refund(client);
-            else {
-              await accounts.refund(user, kind).catch((refundError: unknown) => {
-                console.error('An AI action could not be given back', refundError);
-              });
-            }
-          } else if (code === 'BUSY') {
-            dailyRequests.refund(client);
-          }
-          return errorResponse(context, error, format);
-        }
-      },
-    );
+  interface Payer {
+    client: string;
+    user: User | null;
+    account?: AccountStatus;
   }
 
-  aiRoute('/summarize', 'paragraph', validateSummaryRequest, buildSummaryPrompt, 'summary');
-  aiRoute('/chat', 'answer', validateChatRequest, buildChatPrompt, 'answer');
+  /** Counts one summary or question, however many AI calls it takes. */
+  async function takeAction(
+    context: Context,
+    client: string,
+    kind: ActionKind,
+    plan: ReadingPlan,
+  ): Promise<Payer | Outcome> {
+    if (!accounts) {
+      return dailyRequests.take(client)
+        ? { client, user: null }
+        : aiProblem(new AiError('DAILY_LIMIT'), kind);
+    }
+    try {
+      await accounts.ready();
+      const token = bearerToken(context);
+      if (!token) {
+        return kind === 'summary' && (await takeGuestSummary(client, plan))
+          ? { client, user: null }
+          : SIGN_IN;
+      }
+      const user = (await accounts.verify(token))?.user;
+      if (!user) return SIGN_IN;
+      if (!minuteLimiter.allow(user.id)) return TOO_MANY;
+      const taken = await accounts.take(user, kind);
+      return taken.allowed
+        ? { client, user, account: taken.status }
+        : limitReached(kind, taken.status);
+    } catch (error) {
+      return accountsUnavailable(error);
+    }
+  }
+
+  async function giveBack({ client, user }: Payer, kind: ActionKind, error: unknown): Promise<void> {
+    const code = error instanceof AiError ? error.code : 'FAILED';
+    if (!accounts) {
+      if (code === 'BUSY') dailyRequests.refund(client);
+      return;
+    }
+    // People only pay for answers they got. Closing the browser halfway still
+    // counts, or it would be a way around the limit.
+    if (code === 'CANCELLED') return;
+    if (!user) {
+      guestSummaries.refund(client);
+      return;
+    }
+    await accounts.refund(user, kind).catch((refundError: unknown) => {
+      console.error('An AI action could not be given back', refundError);
+    });
+  }
+
+  function aiRoute(
+    path: string,
+    kind: ActionKind,
+    validate: (body: unknown) => ThreadRequest | string,
+  ): void {
+    const limit = bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (context) => context.json({ error: 'Request body is too large.' }, 413),
+    });
+
+    app.post(path, limit, async (context) => {
+      const client = clientOf(context);
+      const rejected = reject(context, client);
+      if (rejected) return rejected;
+
+      const body = await bodies.read(context);
+      if ('problem' in body) {
+        switch (body.problem) {
+          case 'busy':
+            return send(context, aiProblem(new AiError('BUSY', '', 10_000), kind));
+          case 'too large':
+            return context.json({ error: 'Request body is too large.' }, 413);
+          case 'invalid':
+            return context.json({ error: 'Request body must be valid JSON.' }, 400);
+        }
+      }
+
+      // Set once the work has taken over, because it can outlive this function.
+      let working = false;
+      try {
+        const request = validate(body.value);
+        if (typeof request === 'string') return context.json({ error: request }, 400);
+
+        const plan = planReading(config, request);
+        const payer = await takeAction(context, client, kind, plan);
+        if ('status' in payer) return send(context, payer);
+
+        const work = async (
+          signal: AbortSignal,
+          onProgress: (done: number, total: number) => void = () => {},
+        ): Promise<Outcome> => {
+          try {
+            const reading = await readThread(ai, request, plan, { signal, onProgress });
+            return {
+              status: 200,
+              body: {
+                [kind === 'summary' ? 'summary' : 'answer']: reading.text,
+                commentCount: request.comments.length,
+                usedComments: reading.used,
+                notes: reading.notes,
+                model: config.aiModel,
+                account: payer.account,
+              },
+            };
+          } catch (error) {
+            await giveBack(payer, kind, error);
+            return aiProblem(error, kind);
+          } finally {
+            body.release();
+          }
+        };
+
+        working = true;
+        return context.req.header('Accept')?.includes(PROGRESS_TYPE)
+          ? streamProgress(context, work)
+          : send(context, await work(context.req.raw.signal));
+      } finally {
+        if (!working) body.release();
+      }
+    });
+  }
+
+  aiRoute('/summarize', 'summary', validateSummaryRequest);
+  aiRoute('/chat', 'question', validateChatRequest);
 
   app.notFound((context) => context.json({ error: 'Not found.' }, 404));
 

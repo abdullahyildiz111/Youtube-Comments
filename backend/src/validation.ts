@@ -1,12 +1,16 @@
-import { limitComments } from './comment-budget.js';
+import { shorten } from './text.js';
 import type { ChatRequest, ChatTurn, IncomingComment, SummaryRequest } from './types.js';
 
-// More comments than the largest byte budget can hold, so a real request never hits it.
-const MAX_COMMENTS = 60_000;
-const MAX_TOTAL_COMMENTS = 100_000_000;
+// Only a guard against nonsense. The size of the body is limited before this.
+const MAX_COMMENTS = 300_000;
+// YouTube allows 10,000 characters.
+const MAX_COMMENT_CHARACTERS = 20_000;
 const MAX_QUESTION_CHARACTERS = 800;
-const MAX_HISTORY_TURNS = 12;
-const MAX_TURN_CHARACTERS = 2_000;
+// The extension sends no more than this (lib/chat-history.ts).
+export const MAX_HISTORY_TURNS = 12;
+export const MAX_TURN_CHARACTERS = 4_000;
+// Notes on a hundred chunks. Real ones are a small part of this.
+const MAX_NOTES_CHARACTERS = 300_000;
 
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 
@@ -30,11 +34,8 @@ function readReplyLanguage(value: unknown): { code: string; name: string } | str
   return { code, name };
 }
 
-/** Returns the request with its comments cut to the budget, or what is wrong with it. */
-export function validateSummaryRequest(
-  value: unknown,
-  commentBytes: number,
-): SummaryRequest | string {
+/** Returns the request, or what is wrong with it. */
+export function validateSummaryRequest(value: unknown): SummaryRequest | string {
   if (!value || typeof value !== 'object') {
     return 'The request body must be an object.';
   }
@@ -59,40 +60,56 @@ export function validateSummaryRequest(
 
   const received: IncomingComment[] = [];
   for (const comment of candidate.comments as unknown[]) {
-    const { text, isReply } = (comment ?? {}) as { text?: unknown; isReply?: unknown };
+    const { text, isReply, likes } = (comment ?? {}) as Record<string, unknown>;
     if (typeof text !== 'string' || !text.trim()) {
       return 'Every comment must contain text.';
     }
-    received.push({ text, isReply: isReply === true });
+    if (text.length > MAX_COMMENT_CHARACTERS) {
+      return `A comment can have at most ${MAX_COMMENT_CHARACTERS} characters.`;
+    }
+    received.push({
+      text,
+      isReply: isReply === true,
+      likes: Number.isSafeInteger(likes) && Number(likes) > 0 ? Number(likes) : undefined,
+    });
   }
 
   const language = readReplyLanguage(candidate.language);
   if (typeof language === 'string') return language;
 
-  const claimedTotal = candidate.totalComments;
-  const totalComments =
-    typeof claimedTotal === 'number' &&
-    Number.isInteger(claimedTotal) &&
-    claimedTotal >= received.length &&
-    claimedTotal <= MAX_TOTAL_COMMENTS
-      ? claimedTotal
-      : received.length;
-
   return {
     videoId: candidate.videoId,
     videoTitle: candidate.videoTitle.trim(),
-    comments: limitComments(received, commentBytes),
-    totalComments,
+    comments: received,
     language: language.code,
     languageName: language.name,
   };
 }
 
-export function validateChatRequest(value: unknown, commentBytes: number): ChatRequest | string {
-  const base = validateSummaryRequest(value, commentBytes);
+/**
+ * Cuts the conversation to its newest turns instead of refusing it, because a
+ * person cannot do anything about a conversation that is too long.
+ */
+function readHistory(value: unknown): ChatTurn[] | string {
+  if (value == null) return [];
+  if (!Array.isArray(value)) return 'Chat history must be a list of messages.';
+
+  const history: ChatTurn[] = [];
+  for (const turn of value.slice(-MAX_HISTORY_TURNS) as unknown[]) {
+    const { role, text } = (turn ?? {}) as { role?: unknown; text?: unknown };
+    if ((role !== 'user' && role !== 'assistant') || typeof text !== 'string') {
+      return 'Each chat message must include a role and text.';
+    }
+    if (text.trim()) history.push({ role, text: shorten(text.trim(), MAX_TURN_CHARACTERS) });
+  }
+  return history;
+}
+
+export function validateChatRequest(value: unknown): ChatRequest | string {
+  const base = validateSummaryRequest(value);
   if (typeof base === 'string') return base;
 
-  const { question, history: turns } = value as { question?: unknown; history?: unknown };
+  const { question, history: turns, notes } = value as Record<string, unknown>;
 
   if (
     typeof question !== 'string' ||
@@ -102,27 +119,16 @@ export function validateChatRequest(value: unknown, commentBytes: number): ChatR
     return `A question of 1-${MAX_QUESTION_CHARACTERS} characters is required.`;
   }
 
-  const history: ChatTurn[] = [];
-  if (turns != null) {
-    if (!Array.isArray(turns) || turns.length > MAX_HISTORY_TURNS) {
-      return `Chat history must contain at most ${MAX_HISTORY_TURNS} messages.`;
-    }
+  const history = readHistory(turns);
+  if (typeof history === 'string') return history;
 
-    for (const turn of turns as unknown[]) {
-      const { role, text } = (turn ?? {}) as { role?: unknown; text?: unknown };
-      if ((role !== 'user' && role !== 'assistant') || typeof text !== 'string') {
-        return 'Each chat message must include a role and text.';
-      }
-
-      const trimmed = text.trim();
-      if (!trimmed || trimmed.length > MAX_TURN_CHARACTERS) {
-        return `Each chat message must contain 1-${MAX_TURN_CHARACTERS} characters.`;
-      }
-      history.push({ role, text: trimmed });
-    }
-  }
-
-  return { ...base, question: question.trim(), history };
+  return {
+    ...base,
+    question: question.trim(),
+    history,
+    // Without usable notes the comments themselves are read.
+    notes: typeof notes === 'string' && notes.length <= MAX_NOTES_CHARACTERS ? notes.trim() : '',
+  };
 }
 
 // Where a browser sends an extension's sign-in result: Chrome and Firefox.

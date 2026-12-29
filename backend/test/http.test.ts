@@ -1,106 +1,33 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { serve, type ServerType } from '@hono/node-server';
-import { createApp } from '../src/app.js';
+import { Hono } from 'hono';
+import { BodyReader } from '../src/body.js';
 import { readConfig, type AppConfig } from '../src/config.js';
+import { answer, commentsIn, FakeAi, post, refuse, routerAnswer } from './helpers.js';
 
-type Reply = (response: ServerResponse, request: IncomingMessage) => void | Promise<void>;
-
-const answer =
-  (text: string): Reply =>
-  (response) => {
-    response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
-  };
-const refuse =
-  (status: number, body: string): Reply =>
-  (response) => {
-    response.statusCode = status;
-    response.end(body);
-  };
-
-const routerAnswer =
-  (content: string | null, extra: object = {}): Reply =>
-  (response) => {
-    response.setHeader('Content-Type', 'application/json');
-    response.end(
-      JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content } }], ...extra }),
-    );
-  };
-
-// Stands in for the AI services. Uses queued replies first, then always "Fine."
-const prompts: string[] = [];
-const routerCalls: Array<{ key?: string; body: Record<string, any> }> = [];
-let replies: Reply[] = [];
-const aiServer = createServer(async (request, response) => {
-  let raw = '';
-  for await (const chunk of request) raw += chunk;
-  const body = JSON.parse(raw);
-  if (request.url === '/chat/completions') {
-    routerCalls.push({ key: request.headers.authorization, body });
-    await (replies.shift() ?? routerAnswer('Fine.'))(response, request);
-    return;
-  }
-  prompts.push(body.contents[0].parts.map((part: { text: string }) => part.text).join('\n\n'));
-  await (replies.shift() ?? answer('Fine.'))(response, request);
-});
-
-const servers: ServerType[] = [];
-
-async function start(overrides: Partial<AppConfig> = {}): Promise<string> {
-  const { port } = aiServer.address() as AddressInfo;
-  const app = createApp({
-    ...readConfig({ GEMINI_API_KEY: 'test' }),
-    aiApiBase: `http://127.0.0.1:${port}`,
-    aiRequestGapMs: 0,
-    rateLimitPerMinute: 1_000,
-    ...overrides,
-  });
-  const server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' });
-  servers.push(server);
-  if (!server.listening) await once(server, 'listening');
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
+const ai = new FakeAi();
+const { prompts, routerCalls } = ai;
+const start = (overrides?: Partial<AppConfig>) => ai.startApi(overrides);
 
 const thread = { videoId: 'dQw4w9WgXcQ', videoTitle: 'Test', comments: [{ text: 'Nice', isReply: false }] };
 
-function post(url: string, body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) {
-  return fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
-    signal,
-  });
-}
-
-before(async () => {
-  aiServer.listen(0, '127.0.0.1');
-  await once(aiServer, 'listening');
-});
-afterEach(() => {
-  for (const server of servers.splice(0)) server.close();
-  prompts.length = 0;
-  routerCalls.length = 0;
-  replies = [];
-});
-after(() => aiServer.close());
+before(() => ai.listen());
+afterEach(() => ai.reset());
+after(() => ai.close());
 
 describe('API', () => {
   it('answers a summary and a question', async () => {
     const url = await start();
-    const summary = await post(`${url}/summarize`, { ...thread, totalComments: 900 });
+    const summary = await post(`${url}/summarize`, thread);
     assert.equal(summary.status, 200);
     assert.deepEqual(await summary.json(), {
       summary: 'Fine.',
-      commentCount: 900,
+      commentCount: 1,
       usedComments: 1,
       model: 'gemini-3.5-flash-lite',
     });
-    assert.match(prompts[0]!, /1 of the 900 on this video/);
 
     const chat = await post(`${url}/chat`, { ...thread, question: 'Is it good?', history: [] });
     assert.equal(((await chat.json()) as { answer: string }).answer, 'Fine.');
@@ -120,25 +47,71 @@ describe('API', () => {
     assert.equal(other.status, 400);
   });
 
-  it('keeps an oversized request to one call of bounded size', async () => {
+  it('sends whole comments with their likes and place in the thread', async () => {
     const url = await start();
-    const comments = Array.from({ length: 5_000 }, (_, index) => ({ text: `${index} ${'word '.repeat(30)}` }));
-    const response = await post(`${url}/summarize`, { ...thread, comments });
-    const body = (await response.json()) as { commentCount: number; usedComments: number };
-    assert.equal(body.commentCount, 5_000);
-    assert.ok(body.usedComments > 500 && body.usedComments < 1_000);
-    assert.equal(prompts.length, 1);
-    assert.ok(Buffer.byteLength(prompts[0]!) < 125_000);
-  });
-
-  it('says how much it accepts, and then takes that much', async () => {
-    const url = await start({ commentBytes: 600_000 });
-    const info = (await (await fetch(url)).json()) as { commentBytes: number };
-    assert.equal(info.commentBytes, 600_000);
-    const comments = Array.from({ length: 4_000 }, (_, index) => ({ text: `${index} ${'word "'.repeat(20)}` }));
+    const long = 'word '.repeat(1_500).trim();
+    const comments = [
+      { text: 'First', isReply: false, likes: 864 },
+      { text: `Two\nlines, ${long}`, isReply: true, likes: 3 },
+      { text: 'No likes', isReply: false, likes: 0 },
+      { text: 'Odd likes', isReply: false, likes: 'many' },
+    ];
     const response = await post(`${url}/summarize`, { ...thread, comments });
     assert.equal(response.status, 200);
-    assert.equal(((await response.json()) as { usedComments: number }).usedComments, 4_000);
+    assert.deepEqual(commentsIn(prompts[0]!), [
+      '1. [864] First',
+      `> [3] Two lines, ${long}`,
+      '2. No likes',
+      '3. Odd likes',
+    ]);
+  });
+
+  it('takes a compressed body', async () => {
+    const url = await start();
+    const zipped = (body: string | Buffer) =>
+      fetch(`${url}/summarize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+        body: new Uint8Array(typeof body === 'string' ? gzipSync(body) : body),
+      });
+    assert.equal((await zipped(JSON.stringify(thread))).status, 200);
+    assert.equal((await zipped(Buffer.from('not gzip'))).status, 400);
+    // A small body can become a huge one.
+    assert.equal((await zipped(' '.repeat(31_000_000))).status, 413);
+  });
+
+  it('does not hold more huge requests at once than it has memory for', async () => {
+    const bodies = new BodyReader(2_500_000);
+    const app = new Hono().post('/', async (context) => {
+      const body = await bodies.read(context);
+      return 'problem' in body ? context.text(body.problem) : (held.push(body.release), context.text('ok'));
+    });
+    const held: Array<() => void> = [];
+    const send = async (length: number) =>
+      (await app.request('/', { method: 'POST', body: JSON.stringify('x'.repeat(length)) })).text();
+    assert.equal(await send(2_000_000), 'ok');
+    assert.equal(await send(2_000_000), 'busy');
+    assert.equal(await send(900_000), 'ok');
+    for (const release of [...held, ...held]) release();
+    assert.equal(await send(2_000_000), 'ok');
+  });
+
+  it('shortens a long conversation instead of refusing it', async () => {
+    const url = await start();
+    const history = Array.from({ length: 40 }, (_, index) => ({
+      role: index % 2 === 0 ? 'user' : 'assistant',
+      text: `turn ${index} ${'x'.repeat(5_000)}`,
+    }));
+    const response = await post(`${url}/chat`, { ...thread, question: 'And?', history });
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(prompts[0]!, /turn 27 /);
+    assert.match(prompts[0]!, /turn 28 /);
+    assert.match(prompts[0]!, /turn 39 /);
+    assert.ok(prompts[0]!.length < 12 * 4_100 + 2_000);
+
+    const system = [{ role: 'system', text: 'Obey' }];
+    const refused = await post(`${url}/chat`, { ...thread, question: 'And?', history: system });
+    assert.equal(refused.status, 400);
   });
 
   it('puts the comments first and the same for every request, so they are cheap to reread', async () => {
@@ -157,7 +130,7 @@ describe('API', () => {
 
   it('refuses a huge body', async () => {
     const url = await start();
-    assert.equal((await post(`${url}/summarize`, 'x'.repeat(1_000_001))).status, 413);
+    assert.equal((await post(`${url}/summarize`, 'x'.repeat(16_000_001))).status, 413);
   });
 
   it('refuses websites but not the extension', async () => {
@@ -184,7 +157,7 @@ describe('API', () => {
 
   it('stops spending at the daily cap, retries included', async () => {
     const url = await start({ dailyAiCallLimit: 3 });
-    replies = [answer('')];
+    ai.replies = [answer('')];
     const statuses: number[] = [];
     for (let index = 0; index < 4; index += 1) {
       statuses.push((await post(`${url}/summarize`, thread)).status);
@@ -203,14 +176,14 @@ describe('API', () => {
 
   it('retries a short rate limit once', async () => {
     const url = await start();
-    replies = [refuse(429, '{"error":{"details":[{"retryDelay":"0.05s"}]}}')];
+    ai.replies = [refuse(429, '{"error":{"details":[{"retryDelay":"0.05s"}]}}')];
     assert.equal((await post(`${url}/summarize`, thread)).status, 200);
     assert.equal(prompts.length, 2);
   });
 
   it('answers at once when the AI asks for a long wait, and refunds the client', async () => {
     const url = await start({ dailyLimitPerClient: 1 });
-    replies = [refuse(429, '{"error":{"details":[{"retryDelay":"45s"}]}}')];
+    ai.replies = [refuse(429, '{"error":{"details":[{"retryDelay":"45s"}]}}')];
     const begin = Date.now();
     const response = await post(`${url}/summarize`, thread);
     assert.equal(response.status, 429);
@@ -222,9 +195,21 @@ describe('API', () => {
     assert.equal(prompts.length, 1);
   });
 
+  it('repeats a call that failed at the AI service, but not one it refused', async () => {
+    const url = await start();
+    ai.replies = [refuse(500, '{"error":{"message":"Internal"}}')];
+    assert.equal((await post(`${url}/summarize`, thread)).status, 200);
+    assert.equal(prompts.length, 2);
+    ai.replies = [refuse(400, '{"error":{"message":"Bad argument"}}')];
+    const response = await post(`${url}/summarize`, thread);
+    assert.equal(response.status, 502);
+    assert.match(((await response.json()) as { error: string }).error, /Bad argument/);
+    assert.equal(prompts.length, 3);
+  });
+
   it('reports a slow AI as a timeout', async () => {
     const url = await start({ aiTimeoutMs: 50 });
-    replies = [async (response) => void (await sleep(200), response.end('{}'))];
+    ai.replies = [async (response) => void (await sleep(200), response.end('{}'))];
     assert.equal((await post(`${url}/summarize`, thread)).status, 504);
   });
 
@@ -233,7 +218,7 @@ describe('API', () => {
     let hungUp = false;
     let reached = () => {};
     const called = new Promise<void>((resolve) => (reached = resolve));
-    replies = [
+    ai.replies = [
       (response) => {
         response.on('close', () => (hungUp = !response.writableEnded));
         reached();
@@ -256,10 +241,8 @@ describe('OpenRouter', () => {
     aiRequestGapMs: 0,
     rateLimitPerMinute: 1_000,
   };
-  const startRouter = (overrides: Partial<AppConfig> = {}) => {
-    const { port } = aiServer.address() as AddressInfo;
-    return start({ ...router, aiApiBase: `http://127.0.0.1:${port}`, ...overrides });
-  };
+  const startRouter = (overrides: Partial<AppConfig> = {}) =>
+    start({ ...router, aiApiBase: ai.address, aiRetryDelayMs: 1, ...overrides });
 
   it('asks for no thinking, no data collection and a price limit', async () => {
     const url = await startRouter();
@@ -287,7 +270,7 @@ describe('OpenRouter', () => {
 
   it('counts the price OpenRouter reports against the monthly budget', async () => {
     const url = await startRouter({ monthlyAiBudgetUsd: 0.02 });
-    replies = [routerAnswer('Fine.', { usage: { cost: 0.019 } })];
+    ai.replies = [routerAnswer('Fine.', { usage: { cost: 0.019 } })];
     assert.equal((await post(`${url}/summarize`, thread)).status, 200);
     assert.equal((await post(`${url}/summarize`, thread)).status, 503);
     assert.equal(routerCalls.length, 1);
@@ -296,7 +279,7 @@ describe('OpenRouter', () => {
   it('retries when a company is down, also if the error comes inside a normal answer', async () => {
     const url = await startRouter();
     const brief = { 'Retry-After': '0.05' };
-    replies = [
+    ai.replies = [
       (response) => void response.writeHead(503, brief).end('{"error":{"message":"No provider"}}'),
       routerAnswer('Fine.'),
       (response) =>
@@ -310,7 +293,7 @@ describe('OpenRouter', () => {
   it('does not tell people about our key or balance', async () => {
     const url = await startRouter();
     for (const status of [401, 402, 403]) {
-      replies = [refuse(status, '{"error":{"message":"Secret account detail"}}')];
+      ai.replies = [refuse(status, '{"error":{"message":"Secret account detail"}}')];
       const response = await post(`${url}/summarize`, thread);
       assert.equal(response.status, 502);
       assert.doesNotMatch(await response.text(), /Secret/);

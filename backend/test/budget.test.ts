@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { Allowance } from '../src/allowance.js';
 import { MonthlyBudget, type SpendStore } from '../src/budget.js';
 import { AiError } from '../src/errors.js';
+import { UsageCounter } from '../src/limits.js';
 import { isAllowed, monthKey, nextMonth } from '../src/plans.js';
 
 const overBudget = (error: unknown) => error instanceof AiError && error.code === 'MONTHLY_BUDGET';
@@ -28,9 +30,19 @@ describe('plans', () => {
 });
 
 describe('monthly budget', () => {
+  /** What most requests do: one call that may cost all that was set aside. */
+  const reserveCall = async (budget: MonthlyBudget, ceiling: number) => {
+    const reservation = await budget.reserve(ceiling);
+    const settle = await reservation.take(ceiling);
+    return (microUsd?: number) => {
+      settle(microUsd);
+      reservation.release();
+    };
+  };
+
   it('stops before the limit is passed, counting calls still running', async () => {
     const budget = new MonthlyBudget(30_000);
-    const first = await budget.reserve(10_000);
+    const first = await reserveCall(budget, 10_000);
     await budget.reserve(20_000);
     await assert.rejects(budget.reserve(1), overBudget);
 
@@ -42,9 +54,37 @@ describe('monthly budget', () => {
 
   it('charges nothing for a refused call and the full reservation for an unknown one', async () => {
     const budget = new MonthlyBudget(10_000);
-    (await budget.reserve(10_000))(0);
-    (await budget.reserve(10_000))();
+    (await reserveCall(budget, 10_000))(0);
+    (await reserveCall(budget, 10_000))();
     await assert.rejects(budget.reserve(1), overBudget);
+  });
+
+  it('covers many calls with one reservation', async () => {
+    const budget = new MonthlyBudget(100);
+    const reservation = await budget.reserve(60);
+    const settles = await Promise.all([20, 20, 20].map((ceiling) => reservation.take(ceiling)));
+    settles[0]!(5);
+    settles[1]!();
+    // 15 were left over from the first call, so a repeated one only needs 5 more.
+    settles.push(await reservation.take(20));
+    await assert.rejects(budget.reserve(36), overBudget);
+    const other = await budget.reserve(35);
+    await assert.rejects(reservation.take(1), overBudget);
+    other.release();
+    settles[2]!(1);
+    settles[3]!(1);
+    reservation.release();
+    // 5 + 20 + 1 + 1 are spent.
+    await assert.rejects(budget.reserve(74), overBudget);
+    await budget.reserve(73);
+  });
+
+  it('knows whether a part of the limit would be passed', async () => {
+    const budget = new MonthlyBudget(100);
+    assert.equal(await budget.isBelow(0.5, 49), true);
+    assert.equal(await budget.isBelow(0.5, 50), false);
+    await budget.reserve(20);
+    assert.equal(await budget.isBelow(0.5, 30), false);
   });
 
   it('continues from the saved amount, and saves the newest total', async () => {
@@ -56,7 +96,7 @@ describe('monthly budget', () => {
       },
     };
     const budget = new MonthlyBudget(1_000_000, store);
-    const calls = await Promise.all([budget.reserve(10_000), budget.reserve(10_000)]);
+    const calls = await Promise.all([reserveCall(budget, 10_000), reserveCall(budget, 10_000)]);
     for (const settle of calls) settle(250.2);
     await sleep(10);
     assert.equal(saved.at(-1), 1_502);
@@ -69,5 +109,42 @@ describe('monthly budget', () => {
       save: async () => undefined,
     };
     await assert.rejects(new MonthlyBudget(1_000_000, store).reserve(1), /down/);
+  });
+});
+
+describe('allowance', () => {
+  const isError = (code: string) => (error: unknown) =>
+    error instanceof AiError && error.code === code;
+
+  it('takes everything at the start, and gives back what was not used', async () => {
+    const budget = new MonthlyBudget(100);
+    const dailyCalls = new UsageCounter(10);
+    const allowance = await Allowance.open({ budget, dailyCalls }, { calls: 8, ceiling: 80 });
+    assert.equal(dailyCalls.take('all', 3), false);
+    await assert.rejects(budget.reserve(21), isError('MONTHLY_BUDGET'));
+    (await allowance.startCall(10))(4);
+    allowance.close();
+    assert.equal(dailyCalls.take('all', 9), true);
+    await budget.reserve(96);
+  });
+
+  it('asks for more when calls are repeated, until there is no more', async () => {
+    const budget = new MonthlyBudget(100);
+    const dailyCalls = new UsageCounter(2);
+    const allowance = await Allowance.open({ budget, dailyCalls }, { calls: 1, ceiling: 10 });
+    (await allowance.startCall(10))();
+    (await allowance.startCall(10))();
+    await assert.rejects(allowance.startCall(10), isError('DAILY_LIMIT'));
+    allowance.close();
+    await budget.reserve(80);
+  });
+
+  it('refuses at once what is too much, without keeping anything', async () => {
+    const budget = new MonthlyBudget(100);
+    const dailyCalls = new UsageCounter(5);
+    const sources = { budget, dailyCalls };
+    await assert.rejects(Allowance.open(sources, { calls: 1, ceiling: 101 }), isError('MONTHLY_BUDGET'));
+    await assert.rejects(Allowance.open(sources, { calls: 6, ceiling: 1 }), isError('DAILY_LIMIT'));
+    await Allowance.open(sources, { calls: 5, ceiling: 100 });
   });
 });

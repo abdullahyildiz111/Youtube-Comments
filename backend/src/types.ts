@@ -1,14 +1,15 @@
 export interface IncomingComment {
   text: string;
   isReply: boolean;
+  /** Left out when there are none, or when the extension could not read the number. */
+  likes?: number;
 }
 
 export interface SummaryRequest {
   videoId: string;
   videoTitle: string;
+  /** Every comment, each parent followed by its replies. */
   comments: IncomingComment[];
-  /** Comments captured on the page. Larger than comments.length for a sampled thread. */
-  totalComments: number;
   language: string;
   languageName: string;
 }
@@ -21,6 +22,8 @@ export interface ChatTurn {
 export interface ChatRequest extends SummaryRequest {
   question: string;
   history: ChatTurn[];
+  /** What the summary of a long thread was written from. The extension keeps it. */
+  notes: string;
 }
 
-export type AnswerFormat = 'paragraph' | 'answer';
+export type AnswerFormat = 'paragraph' | 'answer' | 'notes';
