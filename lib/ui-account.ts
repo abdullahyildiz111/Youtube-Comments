@@ -51,7 +51,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Uzantı, YouTube video sayfalarında video başlığını, kanalı ve yorumları okur ve kalan yorumları YouTube’dan yükler. Bunlar tarayıcınızda kalır.',
     consentSend:
-      'Özet veya yanıt istediğinizde ya da otomatik özetleri açtığınızda yorum metinlerini, video başlığını ve kimliğini ve sorunuzu sunucumuza gönderir. Sunucumuz bunları bir yapay zeka hizmetine iletir. Bunları saklamayız.',
+      'Özet veya yanıt istediğinizde ya da otomatik özetleri açtığınızda yorum metinlerini ve beğeni sayılarını, video başlığını ve kimliğini ve sorunuzu sunucumuza gönderir. Sunucumuz bunları bir yapay zeka hizmetine iletir. Bunları saklamayız.',
     consentAccount:
       'Google ile giriş yaparsanız adınızı, e-posta adresinizi, profil resminizi, planınızı ve aylık kullanım sayılarınızı saklarız.',
     consentPromise: 'Verilerinizi asla satmayız ve reklam için kullanmayız.',
@@ -104,7 +104,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'في صفحات فيديو يوتيوب، تقرأ الإضافة عنوان الفيديو والقناة والتعليقات، وتحمّل بقية التعليقات من يوتيوب. يبقى ذلك في متصفحك.',
     consentSend:
-      'عندما تطلب ملخصًا أو إجابة، أو تفعّل الملخصات التلقائية، ترسل الإضافة نصوص التعليقات وعنوان الفيديو ومعرّفه وسؤالك إلى خادمنا، الذي يمرّرها إلى خدمة ذكاء اصطناعي. نحن لا نخزّنها.',
+      'عندما تطلب ملخصًا أو إجابة، أو تفعّل الملخصات التلقائية، ترسل الإضافة نصوص التعليقات وعدد إعجاباتها وعنوان الفيديو ومعرّفه وسؤالك إلى خادمنا، الذي يمرّرها إلى خدمة ذكاء اصطناعي. نحن لا نخزّنها.',
     consentAccount:
       'إذا سجّلت الدخول باستخدام Google، فإننا نخزّن اسمك وبريدك الإلكتروني وصورة ملفك الشخصي وخطتك وأعداد استخدامك الشهرية.',
     consentPromise: 'لا نبيع بياناتك أبدًا ولا نستخدمها للإعلانات.',
@@ -166,7 +166,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Auf YouTube-Videoseiten liest die Erweiterung den Videotitel, den Kanal und die Kommentare und lädt die übrigen Kommentare von YouTube. Das bleibt in deinem Browser.',
     consentSend:
-      'Wenn du eine Zusammenfassung oder Antwort anforderst oder automatische Zusammenfassungen einschaltest, sendet sie die Kommentartexte, Titel und ID des Videos und deine Frage an unseren Server. Er gibt sie an einen KI-Dienst weiter. Wir speichern sie nicht.',
+      'Wenn du eine Zusammenfassung oder Antwort anforderst oder automatische Zusammenfassungen einschaltest, sendet sie die Kommentartexte und deren Likes, Titel und ID des Videos und deine Frage an unseren Server. Er gibt sie an einen KI-Dienst weiter. Wir speichern sie nicht.',
     consentAccount:
       'Wenn du dich mit Google anmeldest, speichern wir deinen Namen, deine E-Mail-Adresse, dein Profilbild, deinen Tarif und deine monatlichen Nutzungszahlen.',
     consentPromise: 'Wir verkaufen deine Daten nie und nutzen sie nicht für Werbung.',
@@ -224,7 +224,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'En las páginas de video de YouTube, la extensión lee el título del video, el canal y los comentarios, y carga el resto de los comentarios desde YouTube. Esto se queda en tu navegador.',
     consentSend:
-      'Cuando pides un resumen o una respuesta, o activas los resúmenes automáticos, envía los textos de los comentarios, el título y el ID del video y tu pregunta a nuestro servidor, que los pasa a un servicio de IA. No los guardamos.',
+      'Cuando pides un resumen o una respuesta, o activas los resúmenes automáticos, envía los textos de los comentarios y sus «me gusta», el título y el ID del video y tu pregunta a nuestro servidor, que los pasa a un servicio de IA. No los guardamos.',
     consentAccount:
       'Si inicias sesión con Google, guardamos tu nombre, correo electrónico, foto de perfil, plan y contadores mensuales.',
     consentPromise: 'Nunca vendemos tus datos ni los usamos para publicidad.',
@@ -285,7 +285,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Sur les pages de vidéos YouTube, l’extension lit le titre de la vidéo, la chaîne et les commentaires, et charge le reste des commentaires depuis YouTube. Tout cela reste dans votre navigateur.',
     consentSend:
-      'Quand vous demandez un résumé ou une réponse, ou activez les résumés automatiques, elle envoie le texte des commentaires, le titre et l’identifiant de la vidéo ainsi que votre question à notre serveur, qui les transmet à un service d’IA. Nous ne les conservons pas.',
+      'Quand vous demandez un résumé ou une réponse, ou activez les résumés automatiques, elle envoie le texte des commentaires et leur nombre de « J’aime », le titre et l’identifiant de la vidéo ainsi que votre question à notre serveur, qui les transmet à un service d’IA. Nous ne les conservons pas.',
     consentAccount:
       'Si vous vous connectez avec Google, nous conservons votre nom, votre adresse e-mail, votre photo de profil, votre offre et vos compteurs mensuels.',
     consentPromise: 'Nous ne vendons jamais vos données et ne les utilisons pas pour la publicité.',
@@ -340,7 +340,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'На страницах видео YouTube расширение читает название видео, канал и комментарии и загружает остальные комментарии с YouTube. Всё это остаётся в вашем браузере.',
     consentSend:
-      'Когда вы запрашиваете сводку или ответ либо включаете автоматические сводки, расширение отправляет тексты комментариев, название и ID видео и ваш вопрос на наш сервер, а он передаёт их ИИ-сервису. Мы их не храним.',
+      'Когда вы запрашиваете сводку или ответ либо включаете автоматические сводки, расширение отправляет тексты комментариев и число лайков, название и ID видео и ваш вопрос на наш сервер, а он передаёт их ИИ-сервису. Мы их не храним.',
     consentAccount:
       'Если вы входите через Google, мы храним ваше имя, адрес электронной почты, фото профиля, тариф и месячные счётчики.',
     consentPromise: 'Мы никогда не продаём ваши данные и не используем их для рекламы.',
@@ -390,7 +390,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     terms: '条款',
     consentTitle: '开始之前',
     consentRead: '在 YouTube 视频页面上，本扩展会读取视频标题、频道和评论，并从 YouTube 加载其余评论。这些内容只保留在你的浏览器中。',
-    consentSend: '当你请求摘要或回答，或开启自动摘要时，本扩展会将评论文本、视频标题和 ID 以及你的问题发送到我们的服务器，再由服务器转交给 AI 服务。我们不会保存这些内容。',
+    consentSend: '当你请求摘要或回答，或开启自动摘要时，本扩展会将评论文本及其点赞数、视频标题和 ID 以及你的问题发送到我们的服务器，再由服务器转交给 AI 服务。我们不会保存这些内容。',
     consentAccount: '如果你使用 Google 登录，我们会保存你的姓名、电子邮件地址、头像、方案和每月使用次数。',
     consentPromise: '我们绝不会出售你的数据，也不会将其用于广告。',
     consentAgree: '我同意',
@@ -441,7 +441,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'YouTube の動画ページで、この拡張機能は動画のタイトル、チャンネル、コメントを読み取り、残りのコメントを YouTube から読み込みます。これらはブラウザ内にとどまります。',
     consentSend:
-      '要約や回答を求めたとき、または自動要約をオンにしたとき、コメントの本文、動画のタイトルと ID、質問を当社のサーバーに送ります。サーバーはそれらを AI サービスに渡します。保存はしません。',
+      '要約や回答を求めたとき、または自動要約をオンにしたとき、コメントの本文と高評価数、動画のタイトルと ID、質問を当社のサーバーに送ります。サーバーはそれらを AI サービスに渡します。保存はしません。',
     consentAccount: 'Google でログインすると、名前、メールアドレス、プロフィール写真、プラン、毎月の利用回数を保存します。',
     consentPromise: 'データを販売したり、広告に使ったりすることは決してありません。',
     consentAgree: '同意する',
@@ -492,7 +492,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'YouTube 동영상 페이지에서 이 확장 프로그램은 동영상 제목, 채널, 댓글을 읽고 나머지 댓글을 YouTube에서 불러옵니다. 이 정보는 브라우저 안에만 남습니다.',
     consentSend:
-      '요약이나 답변을 요청하거나 자동 요약을 켜면 댓글 본문, 동영상 제목과 ID, 질문을 당사 서버로 보냅니다. 서버는 이를 AI 서비스에 전달합니다. 저장하지 않습니다.',
+      '요약이나 답변을 요청하거나 자동 요약을 켜면 댓글 본문과 좋아요 수, 동영상 제목과 ID, 질문을 당사 서버로 보냅니다. 서버는 이를 AI 서비스에 전달합니다. 저장하지 않습니다.',
     consentAccount: 'Google로 로그인하면 이름, 이메일 주소, 프로필 사진, 요금제, 월별 사용 횟수를 저장합니다.',
     consentPromise: '데이터를 판매하거나 광고에 사용하지 않습니다.',
     consentAgree: '동의합니다',
@@ -547,7 +547,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Nas páginas de vídeos do YouTube, a extensão lê o título do vídeo, o canal e os comentários e carrega os restantes comentários do YouTube. Isto fica no seu navegador.',
     consentSend:
-      'Quando pede um resumo ou uma resposta, ou ativa os resumos automáticos, ela envia os textos dos comentários, o título e o ID do vídeo e a sua pergunta ao nosso servidor, que os passa a um serviço de IA. Não os guardamos.',
+      'Quando pede um resumo ou uma resposta, ou ativa os resumos automáticos, ela envia os textos dos comentários e o número de gostos, o título e o ID do vídeo e a sua pergunta ao nosso servidor, que os passa a um serviço de IA. Não os guardamos.',
     consentAccount:
       'Se iniciar sessão com o Google, guardamos o seu nome, endereço de e-mail, foto de perfil, plano e contadores mensais.',
     consentPromise: 'Nunca vendemos os seus dados nem os usamos para publicidade.',
@@ -603,7 +603,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Nelle pagine dei video di YouTube, l’estensione legge il titolo del video, il canale e i commenti e carica gli altri commenti da YouTube. Tutto questo resta nel tuo browser.',
     consentSend:
-      'Quando chiedi un riassunto o una risposta, o attivi i riassunti automatici, invia i testi dei commenti, il titolo e l’ID del video e la tua domanda al nostro server, che li passa a un servizio di IA. Non li conserviamo.',
+      'Quando chiedi un riassunto o una risposta, o attivi i riassunti automatici, invia i testi dei commenti e i relativi Mi piace, il titolo e l’ID del video e la tua domanda al nostro server, che li passa a un servizio di IA. Non li conserviamo.',
     consentAccount:
       'Se accedi con Google, conserviamo il tuo nome, indirizzo email, foto del profilo, piano e conteggi mensili.',
     consentPromise: 'Non vendiamo mai i tuoi dati e non li usiamo per la pubblicità.',
@@ -659,7 +659,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'YouTube वीडियो पेज पर यह एक्सटेंशन वीडियो का शीर्षक, चैनल और टिप्पणियाँ पढ़ता है और बाकी टिप्पणियाँ YouTube से लोड करता है। यह सब आपके ब्राउज़र में ही रहता है।',
     consentSend:
-      'जब आप सारांश या जवाब माँगते हैं, या अपने-आप बनने वाले सारांश चालू करते हैं, तो यह टिप्पणियों का टेक्स्ट, वीडियो का शीर्षक और ID, और आपका सवाल हमारे सर्वर को भेजता है, जो उन्हें एक AI सेवा को देता है। हम उन्हें सहेजते नहीं हैं।',
+      'जब आप सारांश या जवाब माँगते हैं, या अपने-आप बनने वाले सारांश चालू करते हैं, तो यह टिप्पणियों का टेक्स्ट और लाइक की संख्या, वीडियो का शीर्षक और ID, और आपका सवाल हमारे सर्वर को भेजता है, जो उन्हें एक AI सेवा को देता है। हम उन्हें सहेजते नहीं हैं।',
     consentAccount:
       'अगर आप Google से साइन इन करते हैं, तो हम आपका नाम, ईमेल पता, प्रोफ़ाइल फ़ोटो, प्लान और मासिक गिनती सहेजते हैं।',
     consentPromise: 'हम आपका डेटा कभी नहीं बेचते और न ही विज्ञापनों के लिए इस्तेमाल करते हैं।',
@@ -715,7 +715,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Di halaman video YouTube, ekstensi ini membaca judul video, channel, dan komentar, lalu memuat komentar lainnya dari YouTube. Semua ini tetap berada di browser Anda.',
     consentSend:
-      'Saat Anda meminta ringkasan atau jawaban, atau mengaktifkan ringkasan otomatis, ekstensi mengirim teks komentar, judul dan ID video, serta pertanyaan Anda ke server kami, yang meneruskannya ke layanan AI. Kami tidak menyimpannya.',
+      'Saat Anda meminta ringkasan atau jawaban, atau mengaktifkan ringkasan otomatis, ekstensi mengirim teks komentar dan jumlah sukanya, judul dan ID video, serta pertanyaan Anda ke server kami, yang meneruskannya ke layanan AI. Kami tidak menyimpannya.',
     consentAccount:
       'Jika Anda masuk dengan Google, kami menyimpan nama, alamat email, foto profil, paket, dan hitungan bulanan Anda.',
     consentPromise: 'Kami tidak pernah menjual data Anda atau memakainya untuk iklan.',
@@ -770,7 +770,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Trên trang video YouTube, tiện ích đọc tiêu đề video, kênh và bình luận, rồi tải các bình luận còn lại từ YouTube. Những dữ liệu này ở lại trong trình duyệt của bạn.',
     consentSend:
-      'Khi bạn yêu cầu tóm tắt hoặc câu trả lời, hoặc bật tóm tắt tự động, tiện ích gửi nội dung bình luận, tiêu đề và ID video cùng câu hỏi của bạn tới máy chủ của chúng tôi, rồi máy chủ chuyển chúng tới một dịch vụ AI. Chúng tôi không lưu chúng.',
+      'Khi bạn yêu cầu tóm tắt hoặc câu trả lời, hoặc bật tóm tắt tự động, tiện ích gửi nội dung bình luận và số lượt thích, tiêu đề và ID video cùng câu hỏi của bạn tới máy chủ của chúng tôi, rồi máy chủ chuyển chúng tới một dịch vụ AI. Chúng tôi không lưu chúng.',
     consentAccount:
       'Nếu bạn đăng nhập bằng Google, chúng tôi lưu tên, địa chỉ email, ảnh hồ sơ, gói và số lượt dùng hằng tháng của bạn.',
     consentPromise: 'Chúng tôi không bao giờ bán dữ liệu của bạn hay dùng chúng để quảng cáo.',
@@ -825,7 +825,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'На сторінках відео YouTube розширення читає назву відео, канал і коментарі та завантажує решту коментарів з YouTube. Усе це залишається у вашому браузері.',
     consentSend:
-      'Коли ви просите підсумок чи відповідь або вмикаєте автоматичні підсумки, розширення надсилає тексти коментарів, назву й ID відео та ваше запитання на наш сервер, який передає їх ШІ-сервісу. Ми їх не зберігаємо.',
+      'Коли ви просите підсумок чи відповідь або вмикаєте автоматичні підсумки, розширення надсилає тексти коментарів і кількість вподобань, назву й ID відео та ваше запитання на наш сервер, який передає їх ШІ-сервісу. Ми їх не зберігаємо.',
     consentAccount:
       'Якщо ви входите через Google, ми зберігаємо ваше ім’я, адресу електронної пошти, фото профілю, план і місячні лічильники.',
     consentPromise: 'Ми ніколи не продаємо ваші дані й не використовуємо їх для реклами.',
@@ -881,7 +881,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Na stronach filmów YouTube rozszerzenie odczytuje tytuł filmu, kanał i komentarze oraz wczytuje pozostałe komentarze z YouTube. To zostaje w twojej przeglądarce.',
     consentSend:
-      'Gdy prosisz o podsumowanie lub odpowiedź albo włączasz automatyczne podsumowania, rozszerzenie wysyła treść komentarzy, tytuł i ID filmu oraz twoje pytanie na nasz serwer, który przekazuje je usłudze AI. Nie przechowujemy ich.',
+      'Gdy prosisz o podsumowanie lub odpowiedź albo włączasz automatyczne podsumowania, rozszerzenie wysyła treść komentarzy i liczbę polubień, tytuł i ID filmu oraz twoje pytanie na nasz serwer, który przekazuje je usłudze AI. Nie przechowujemy ich.',
     consentAccount:
       'Jeśli logujesz się przez Google, przechowujemy twoje imię i nazwisko, adres e-mail, zdjęcie profilowe, plan i miesięczne liczniki.',
     consentPromise: 'Nigdy nie sprzedajemy twoich danych ani nie używamy ich do reklam.',
@@ -938,7 +938,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'Op YouTube-videopagina’s leest de extensie de videotitel, het kanaal en de reacties, en laadt de overige reacties van YouTube. Dit blijft in je browser.',
     consentSend:
-      'Als je om een samenvatting of antwoord vraagt, of automatische samenvattingen aanzet, stuurt de extensie de tekst van de reacties, de titel en ID van de video en je vraag naar onze server, die ze doorgeeft aan een AI-dienst. We bewaren ze niet.',
+      'Als je om een samenvatting of antwoord vraagt, of automatische samenvattingen aanzet, stuurt de extensie de tekst en likes van de reacties, de titel en ID van de video en je vraag naar onze server, die ze doorgeeft aan een AI-dienst. We bewaren ze niet.',
     consentAccount:
       'Als je inlogt met Google, bewaren we je naam, e-mailadres, profielfoto, abonnement en maandelijkse tellers.',
     consentPromise: 'We verkopen je gegevens nooit en gebruiken ze niet voor advertenties.',
@@ -992,7 +992,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'در صفحه‌های ویدیوی یوتیوب، افزونه عنوان ویدیو، کانال و دیدگاه‌ها را می‌خواند و بقیه دیدگاه‌ها را از یوتیوب بارگذاری می‌کند. این‌ها در مرورگر شما می‌مانند.',
     consentSend:
-      'وقتی خلاصه یا پاسخی می‌خواهید یا خلاصه‌های خودکار را روشن می‌کنید، افزونه متن دیدگاه‌ها، عنوان و شناسه ویدیو و پرسش شما را به سرور ما می‌فرستد و سرور آن‌ها را به یک سرویس هوش مصنوعی می‌دهد. ما آن‌ها را ذخیره نمی‌کنیم.',
+      'وقتی خلاصه یا پاسخی می‌خواهید یا خلاصه‌های خودکار را روشن می‌کنید، افزونه متن دیدگاه‌ها و شمار پسندها، عنوان و شناسه ویدیو و پرسش شما را به سرور ما می‌فرستد و سرور آن‌ها را به یک سرویس هوش مصنوعی می‌دهد. ما آن‌ها را ذخیره نمی‌کنیم.',
     consentAccount:
       'اگر با Google وارد شوید، نام، نشانی ایمیل، عکس نمایه، طرح و شمارش‌های ماهانه شما را ذخیره می‌کنیم.',
     consentPromise: 'ما هرگز داده‌های شما را نمی‌فروشیم و برای تبلیغات به کار نمی‌بریم.',
@@ -1044,7 +1044,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     consentRead:
       'בדפי סרטונים ב-YouTube, התוסף קורא את שם הסרטון, הערוץ והתגובות, וטוען את שאר התגובות מ-YouTube. כל אלה נשארים בדפדפן שלכם.',
     consentSend:
-      'כשאתם מבקשים סיכום או תשובה, או מפעילים סיכומים אוטומטיים, התוסף שולח את טקסט התגובות, את שם הסרטון והמזהה שלו ואת השאלה שלכם לשרת שלנו, שמעביר אותם לשירות AI. אנחנו לא שומרים אותם.',
+      'כשאתם מבקשים סיכום או תשובה, או מפעילים סיכומים אוטומטיים, התוסף שולח את טקסט התגובות ומספר הלייקים, את שם הסרטון והמזהה שלו ואת השאלה שלכם לשרת שלנו, שמעביר אותם לשירות AI. אנחנו לא שומרים אותם.',
     consentAccount:
       'אם תתחברו עם Google, נשמור את השם, כתובת האימייל, תמונת הפרופיל, התוכנית והמונים החודשיים שלכם.',
     consentPromise: 'לעולם לא נמכור את הנתונים שלכם ולא נשתמש בהם לפרסום.',

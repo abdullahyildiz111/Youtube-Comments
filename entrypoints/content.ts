@@ -715,6 +715,9 @@ export default defineContentScript({
       );
     };
 
+    const allowBridge = () =>
+      window.postMessage({ type: INNERTUBE_BRIDGE.allow }, window.location.origin);
+
     const onPageCountMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) {
         return;
@@ -723,8 +726,9 @@ export default defineContentScript({
       const data = event.data as CommentCountResult | { type?: string } | null;
       if (!data || typeof data !== 'object' || !('type' in data)) return;
 
-      if (data.type === INNERTUBE_BRIDGE.ready && activeVideoId && !totalCommentsLabel) {
-        requestListedCommentCount(activeVideoId, true);
+      if (data.type === INNERTUBE_BRIDGE.ready) {
+        allowBridge();
+        if (activeVideoId && !totalCommentsLabel) requestListedCommentCount(activeVideoId, true);
         return;
       }
 
@@ -735,6 +739,7 @@ export default defineContentScript({
     };
 
     window.addEventListener('message', onPageCountMessage);
+    allowBridge();
 
     const scan = () => {
       const nextVideoId = getYouTubeVideoId(window.location.href);
