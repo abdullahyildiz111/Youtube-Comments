@@ -126,8 +126,10 @@ function runsToText(value: unknown): string {
     return readString(record?.content, record?.simpleText, value);
   }
 
+  // Not trimmed one by one: "113" and " Comments" are separate runs.
   return runs
-    .map((run) => readString(asRecord(run)?.text, run))
+    .map((run) => asRecord(run)?.text ?? run)
+    .filter((text) => typeof text === 'string')
     .join('')
     .trim();
 }
