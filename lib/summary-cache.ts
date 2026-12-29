@@ -5,7 +5,7 @@ export interface SavedSummary {
   videoId: string;
   text: string;
   commentCount: number;
-  /** Comments the model read. Less than commentCount on a sampled thread. */
+  /** Comments the AI read. Less than commentCount if some had to be skipped. */
   usedComments?: number;
   /**
    * Comments loaded at the time, hidden ones included. More than commentCount

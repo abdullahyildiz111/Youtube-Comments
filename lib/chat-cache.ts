@@ -1,4 +1,4 @@
-import type { ChatTurn } from '@/lib/cloud-summarizer';
+import type { ChatTurn } from '@/lib/chat-history';
 
 export const CHAT_CACHE_KEY = 'comment-catcher:chats';
 export const MAX_CACHED_CHATS = 20;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@/lib/chat-cache';
 import { useUiText } from '@/lib/ui-text';
 import { GoogleSignIn, type SignInProps } from './SignIn';
@@ -6,7 +6,10 @@ import { GoogleSignIn, type SignInProps } from './SignIn';
 interface ChatPanelProps {
   disabled: boolean;
   disabledReason: string;
-  sending: boolean;
+  /** The question that is being answered. */
+  pending?: { question: string; status: string };
+  draft: string;
+  onDraftChange: (draft: string) => void;
   error: string | null;
   /** Offered when a bigger plan would help. */
   onUpgrade?: () => void;
@@ -20,7 +23,9 @@ interface ChatPanelProps {
 export function ChatPanel({
   disabled,
   disabledReason,
-  sending,
+  pending,
+  draft,
+  onDraftChange,
   error,
   onUpgrade,
   signIn,
@@ -34,7 +39,7 @@ export function ChatPanel({
     copy.suggestionComplaints,
     copy.suggestionQuestions,
   ];
-  const [draft, setDraft] = useState('');
+  const sending = pending !== undefined;
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,7 +51,6 @@ export function ChatPanel({
   const submit = (question: string) => {
     const trimmed = question.trim();
     if (!trimmed || disabled || sending) return;
-    setDraft('');
     onSend(trimmed);
   };
 
@@ -77,10 +81,15 @@ export function ChatPanel({
           </div>
         ))}
 
-        {sending && (
-          <div className="chat-bubble chat-assistant chat-pending">
-            {copy.readingComments}
-          </div>
+        {pending && (
+          <>
+            <div className="chat-bubble chat-user" dir="auto">
+              {pending.question}
+            </div>
+            <div className="chat-bubble chat-assistant chat-pending" role="status">
+              {pending.status}
+            </div>
+          </>
         )}
       </div>
 
@@ -116,7 +125,7 @@ export function ChatPanel({
           >
             <input
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => onDraftChange(event.target.value)}
               placeholder={copy.askPlaceholder}
               maxLength={800}
               disabled={disabled || sending}

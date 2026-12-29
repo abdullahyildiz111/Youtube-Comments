@@ -2,16 +2,11 @@ import { ACCOUNT_MESSAGE, runAccountAction, type AccountMessage } from '@/lib/ac
 import { cancelCommentCrawl, runCommentCrawl } from '@/lib/comment-crawl';
 import { hasConsent } from '@/lib/consent';
 import {
-  CHAT_MESSAGE,
-  SUMMARIZE_MESSAGE,
-  SUMMARY_UPLOAD_MESSAGE,
-  fetchCommentLimit,
-  performChatFetch,
-  performSummaryFetch,
-  type ChatRequest,
-  type ChatTurn,
-  type SummarizeRequest,
-  type SummaryUploadMessage,
+  AI_UPLOAD_MESSAGE,
+  runAiTask,
+  type AiTask,
+  type AiUploadMessage,
+  type ModelComment,
 } from '@/lib/cloud-summarizer';
 import { COMMENT_MESSAGES, CRAWL_MESSAGES } from '@/lib/comments';
 import {
@@ -21,28 +16,35 @@ import {
   readPopupSize,
 } from '@/entrypoints/popup/popup-size';
 
-interface CommentUpload {
-  kind: 'summary' | 'chat';
-  videoId: string;
-  videoTitle: string;
-  language: string;
-  question: string;
-  history: ChatTurn[];
-  totalComments?: number;
-  comments: Array<{ text: string; isReply: boolean }>;
-  createdAt: number;
-}
+// Comments a page has handed over, until it asks to run the task.
+const uploads = new Map<string, { task: AiTask; comments: ModelComment[] }>();
+// A page that closes halfway leaves its upload behind.
+const MAX_UPLOADS = 5;
 
-const UPLOAD_TTL_MS = 20 * 60_000;
-
-function pruneCommentUploads(): void {
-  const now = Date.now();
-  for (const [id, upload] of commentUploads) {
-    if (now - upload.createdAt > UPLOAD_TTL_MS) commentUploads.delete(id);
+function takeUpload(
+  message: AiUploadMessage,
+  sendToPage: (message: unknown) => Promise<unknown>,
+): boolean {
+  const { uploadId } = message;
+  if (message.phase === 'begin') {
+    uploads.set(uploadId, { task: message.task, comments: [] });
+    for (const oldest of uploads.keys()) {
+      if (uploads.size <= MAX_UPLOADS) break;
+      uploads.delete(oldest);
+    }
+    return true;
   }
-}
 
-const commentUploads = new Map<string, CommentUpload>();
+  const upload = uploads.get(uploadId);
+  if (!upload) return false;
+  if (message.phase === 'comments') {
+    upload.comments.push(...message.comments);
+    return true;
+  }
+  uploads.delete(uploadId);
+  void runAiTask(uploadId, upload.task, upload.comments, sendToPage);
+  return true;
+}
 
 export default defineBackground(() => {
   // A plan can change while the browser is closed.
@@ -111,109 +113,15 @@ export default defineBackground(() => {
       return true;
     }
 
-    if ((message as { type?: string }).type === SUMMARY_UPLOAD_MESSAGE) {
-      const request = message as SummaryUploadMessage;
-      pruneCommentUploads();
-      if (request.phase === 'begin') {
-        commentUploads.set(request.uploadId, {
-          kind: request.kind,
-          videoId: request.videoId ?? '',
-          videoTitle: request.videoTitle ?? '',
-          language: request.language ?? 'en',
-          question: request.question ?? '',
-          history: request.history ?? [],
-          totalComments: request.totalComments,
-          comments: [],
-          createdAt: Date.now(),
-        });
-        // Pages may not call the backend, so the page asks here how much to send.
-        void fetchCommentLimit().then((commentBytes) => sendResponse({ ok: true, commentBytes }));
-        return true;
-      }
-
-      const upload = commentUploads.get(request.uploadId);
-      if (!upload) {
-        sendResponse({
-          ok: false,
-          errorMessage: 'The summary upload expired. Please try again.',
-        });
-        return true;
-      }
-
-      if (request.phase === 'chunk') {
-        if (request.comments?.length) upload.comments.push(...request.comments);
-        sendResponse({ ok: true });
-        return true;
-      }
-
-      commentUploads.delete(request.uploadId);
-      const run =
-        upload.kind === 'chat'
-          ? performChatFetch(
-              upload.comments,
-              upload.videoId,
-              upload.videoTitle,
-              upload.question,
-              upload.history,
-              upload.language,
-              upload.totalComments,
-            ).then((answer) => ({ ok: true as const, answer }))
-          : performSummaryFetch(
-              upload.comments,
-              upload.videoId,
-              upload.videoTitle,
-              upload.language,
-              upload.totalComments,
-            ).then((summary) => ({ ok: true as const, summary }));
-      void run
-        .then(sendResponse)
-        .catch((error: unknown) => {
-          sendResponse(
-            toErrorResponse(
-              error,
-              upload.kind === 'chat'
-                ? 'The comments could not be asked about.'
-                : 'The comments could not be summarized.',
-            ),
-          );
-        });
-      return true;
-    }
-
-    if ((message as SummarizeRequest).type === SUMMARIZE_MESSAGE) {
-      const request = message as SummarizeRequest;
-      void performSummaryFetch(
-        request.comments,
-        request.videoId,
-        request.videoTitle,
-        request.language,
-      )
-        .then((summary) => {
-          sendResponse({ ok: true, summary });
-        })
-        .catch((error: unknown) => {
-          sendResponse(toErrorResponse(error, 'The comments could not be summarized.'));
-        });
-      return true;
-    }
-
-    if ((message as ChatRequest).type === CHAT_MESSAGE) {
-      const request = message as ChatRequest;
-      void performChatFetch(
-        request.comments,
-        request.videoId,
-        request.videoTitle,
-        request.question,
-        request.history,
-        request.language,
-      )
-        .then((answer) => {
-          sendResponse({ ok: true, answer });
-        })
-        .catch((error: unknown) => {
-          sendResponse(toErrorResponse(error, 'The comments could not be asked about.'));
-        });
-      return true;
+    if ((message as { type?: string }).type === AI_UPLOAD_MESSAGE) {
+      const tabId = sender.tab?.id;
+      sendResponse(
+        tabId != null &&
+          takeUpload(message as AiUploadMessage, (update) =>
+            browser.tabs.sendMessage(tabId, update, { frameId: sender.frameId ?? 0 }),
+          ),
+      );
+      return undefined;
     }
 
     return undefined;
@@ -255,19 +163,4 @@ async function openCatcherWindow(tab: { id?: number; windowId?: number }) {
   if (created?.id != null) {
     await browser.storage.local.set({ [POPUP_WINDOW_ID_KEY]: created.id });
   }
-}
-
-function toErrorResponse(error: unknown, fallback: string) {
-  return {
-    ok: false as const,
-    errorMessage: error instanceof Error ? error.message : fallback,
-    errorName: error instanceof Error ? error.name : undefined,
-    status:
-      error &&
-      typeof error === 'object' &&
-      'status' in error &&
-      typeof error.status === 'number'
-        ? error.status
-        : undefined,
-  };
 }
