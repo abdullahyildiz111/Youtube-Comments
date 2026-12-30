@@ -9,7 +9,6 @@ import { sendAiRequest, type OnProgress } from '@/lib/ai-request';
 import { SummaryBackendNotConfiguredError, getBackendUrl } from '@/lib/backend';
 import type { ChatTurn } from '@/lib/chat-history';
 import type { YouTubeComment } from '@/lib/comments';
-import { hasAgreed } from '@/lib/consent';
 import { parseLikeCount } from '@/lib/like-count';
 
 // Pages may not call the API, so the page hands the comments to the background
@@ -95,8 +94,6 @@ async function requestResult(
   onProgress: OnProgress,
 ): Promise<AiResult> {
   if (comments.length === 0) throw new Error('No comments were found to summarize.');
-  // The popup asks first. This is only the last check before anything leaves the browser.
-  if (!(await hasAgreed('ai'))) throw new Error('The comments could not be summarized.');
 
   const token = await readToken();
   const { status, payload } = await sendAiRequest({

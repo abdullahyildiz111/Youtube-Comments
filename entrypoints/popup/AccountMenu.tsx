@@ -9,7 +9,7 @@ interface AccountMenuProps {
   account: Exclude<AccountState, { kind: 'off' }>;
   busy: boolean;
   error: string | null;
-  /** Until they have agreed to the terms once. */
+  /** Until they have accepted the terms once. */
   askToAgree: boolean;
   onAction: (action: AccountMessage['action']) => void;
 }

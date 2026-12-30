@@ -5,11 +5,10 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { GoogleSignIn } from '@/entrypoints/popup/SignIn';
 import { ACCOUNT_KEY, runAccountAction, type AccountState } from '@/lib/account';
 import {
-  agreeTo,
+  acceptTerms,
   CONSENT_KEY,
-  hasAgreed,
+  hasAcceptedTerms,
   markOpened,
-  readAgreements,
   whenOpened,
 } from '@/lib/consent';
 import { AUTO_SUMMARIZE_KEY, getAutoSummarizeEnabled } from '@/lib/settings';
@@ -26,30 +25,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('agreements', () => {
-  it('are missing at first', async () => {
-    expect(await readAgreements()).toEqual({ ai: false, terms: false });
+describe('accepting the terms', () => {
+  it('is kept', async () => {
+    expect(await hasAcceptedTerms()).toBe(false);
+    await acceptTerms();
+    expect(await hasAcceptedTerms()).toBe(true);
   });
 
-  it('from the former consent screen still count for everything', async () => {
+  it('is not needed again after the former consent screen', async () => {
     await store({ [CONSENT_KEY]: FORMER });
-    expect(await readAgreements()).toEqual({ ai: true, terms: true });
-    await agreeTo('terms');
+    expect(await hasAcceptedTerms()).toBe(true);
+    await acceptTerms();
     expect((await fakeBrowser.storage.local.get(CONSENT_KEY))[CONSENT_KEY]).toEqual(FORMER);
   });
 
-  it('to the AI do not include the terms, but the terms include the AI', async () => {
-    await agreeTo('ai');
-    expect(await readAgreements()).toEqual({ ai: true, terms: false });
-    await agreeTo('terms');
-    expect(await readAgreements()).toEqual({ ai: true, terms: true });
-    await agreeTo('ai');
-    expect(await hasAgreed('terms')).toBe(true);
-  });
-
-  it('to an earlier version do not count', async () => {
-    await store({ [CONSENT_KEY]: { ...FORMER, version: 1 } });
-    expect(await readAgreements()).toEqual({ ai: false, terms: false });
+  it('is needed for an earlier version, and after only asking for a summary', async () => {
+    for (const record of [{ ...FORMER, version: 1 }, { ...FORMER, to: 'ai' }]) {
+      await store({ [CONSENT_KEY]: record });
+      expect(await hasAcceptedTerms()).toBe(false);
+    }
+    await acceptTerms();
+    expect(await hasAcceptedTerms()).toBe(true);
   });
 });
 
@@ -61,12 +57,12 @@ describe('the YouTube page', () => {
     return () => awake;
   };
 
-  it('is left alone until the popup was opened, and needs no agreement', async () => {
+  it('is left alone until the popup was opened, and then needs no agreement', async () => {
     const awake = await isAwake();
     expect(awake()).toBe(false);
     await markOpened();
     await vi.waitFor(() => expect(awake()).toBe(true));
-    expect(await hasAgreed('ai')).toBe(false);
+    expect(await hasAcceptedTerms()).toBe(false);
     expect((await isAwake())()).toBe(true);
   });
 
@@ -80,10 +76,8 @@ describe('automatic summaries', () => {
   const account = (plan: 'free' | 'paid') =>
     ({ kind: 'signed-in', token: 't', status: { plan } }) as AccountState;
 
-  it('run only for the paid plan, and only after agreeing', async () => {
+  it('run for people who are signed in and have the paid plan', async () => {
     await store({ [AUTO_SUMMARIZE_KEY]: true, [ACCOUNT_KEY]: account('paid') });
-    expect(await getAutoSummarizeEnabled()).toBe(false);
-    await agreeTo('terms');
     expect(await getAutoSummarizeEnabled()).toBe(true);
     for (const state of [account('free'), { kind: 'signed-out' }]) {
       await store({ [ACCOUNT_KEY]: state });
@@ -97,10 +91,9 @@ describe('signing in', () => {
     const fetch = vi.fn(async () => Response.json({ error: 'Test' }, { status: 503 }));
     vi.stubGlobal('fetch', fetch);
     vi.spyOn(fakeBrowser.identity, 'getRedirectURL').mockReturnValue('https://id.test/');
-    await agreeTo('ai');
     expect((await runAccountAction('sign-in')).ok).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
-    await agreeTo('terms');
+    await acceptTerms();
     await runAccountAction('sign-in');
     expect(fetch).toHaveBeenCalledOnce();
   });
@@ -133,18 +126,16 @@ describe('signing in', () => {
   });
 });
 
-describe('the texts to agree to', () => {
+describe('the texts at the sign-in', () => {
   const languages = ['en', ...Object.keys(UI_ACCOUNT)];
   const links = (text: string) => [...text.matchAll(/\]\((.*?)\)/g)].map(([, page]) => page);
 
   it('exist in every language and link to the policies', () => {
     expect(languages).toHaveLength(20);
     for (const language of languages) {
-      const copy = uiText(language);
-      expect(links(copy.agreeAi), language).toEqual(['/privacy']);
-      expect(links(copy.agreeTerms), language).toEqual(['/terms', '/privacy']);
+      expect(links(uiText(language).agreeTerms), language).toEqual(['/terms', '/privacy']);
     }
-    for (const key of ['agreeAi', 'agreeTerms', 'signInNote'] as const) {
+    for (const key of ['agreeTerms', 'signInNote'] as const) {
       expect(new Set(languages.map((language) => uiText(language)[key])).size, key).toBe(20);
     }
   });

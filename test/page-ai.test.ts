@@ -4,7 +4,7 @@ import { answer, commentsIn, FakeAi, refuse } from '../backend/test/helpers';
 import background from '@/entrypoints/background';
 import { readVideoChat, saveVideoChat, type ChatMessage } from '@/lib/chat-cache';
 import type { AiRun, YouTubeComment } from '@/lib/comments';
-import { agreeTo, CONSENT_KEY } from '@/lib/consent';
+import { hasAcceptedTerms } from '@/lib/consent';
 import { readNotes } from '@/lib/notes-cache';
 import { PageAi } from '@/lib/page-ai';
 import { findCachedSummary, readSummaryCache } from '@/lib/summary-cache';
@@ -54,7 +54,6 @@ beforeAll(() => ai.listen());
 afterAll(() => ai.close());
 beforeEach(async () => {
   fakeBrowser.reset();
-  await agreeTo('ai');
   connectMessages();
   background.main();
   vi.stubEnv('WXT_SUMMARY_API_URL', `${await ai.startApi({ dailyLimitPerClient: 5 })}/summarize`);
@@ -82,13 +81,13 @@ afterEach(() => {
 const cached = async (videoId: string) =>
   findCachedSummary(await readSummaryCache(), videoId, 'en')?.text;
 
-describe('before anybody has agreed', () => {
-  it('no comments are sent for a summary or an answer', async () => {
-    await fakeBrowser.storage.local.remove(CONSENT_KEY);
+describe('people who were never asked anything', () => {
+  it('get summaries and answers', async () => {
     video = { id: 'aaaaaaaaaaa', comments: listed(5) };
-    expect((await page.summarize(video.id, 'en')).ok).toBe(false);
-    expect((await page.answer(video.id, 'Why?', 'en')).ok).toBe(false);
-    expect(ai.prompts).toHaveLength(0);
+    expect(await hasAcceptedTerms()).toBe(false);
+    expect((await page.summarize(video.id, 'en')).ok).toBe(true);
+    expect((await page.answer(video.id, 'Why?', 'en')).ok).toBe(true);
+    expect(ai.prompts).toHaveLength(2);
   });
 });
 

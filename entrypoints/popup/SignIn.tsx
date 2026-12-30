@@ -5,7 +5,7 @@ import { LinkedText } from './LinkedText';
 export interface SignInProps {
   busy: boolean;
   error: string | null;
-  /** Until they have agreed to the terms once. */
+  /** Until they have accepted the terms once. */
   askToAgree: boolean;
   onSignIn: () => void;
 }

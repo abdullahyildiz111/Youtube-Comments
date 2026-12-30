@@ -48,8 +48,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Aboneliğiniz iptal edilemedi, bu yüzden hiçbir şey silinmedi. Lütfen daha sonra tekrar deneyin.',
     privacyPolicy: 'Gizlilik politikası',
     terms: 'Koşullar',
-    agreeAi:
-      'Özet veya yanıt istediğinizde, bu videonun başlığının ve yorumlarının sunucumuza ve bir yapay zeka hizmetine gönderilmesini kabul edersiniz. Bunları saklamayız. [Gizlilik politikası](/privacy)',
     agreeTerms: '[Koşulları](/terms) ve [Gizlilik politikasını](/privacy) kabul ediyorum.',
     signInNote:
       'Adınızı, e-posta adresinizi, resminizi, planınızı ve kullanımınızı saklarız. Özetler ve yanıtlar için video başlığı ve yorumlar bir yapay zeka hizmetine gönderilir.',
@@ -97,8 +95,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: 'تعذّر إلغاء اشتراكك، لذلك لم يُحذف أي شيء. يُرجى المحاولة لاحقًا.',
     privacyPolicy: 'سياسة الخصوصية',
     terms: 'الشروط',
-    agreeAi:
-      'عند طلب ملخص أو إجابة، فإنك توافق على إرسال عنوان هذا الفيديو وتعليقاته إلى خادمنا وإلى خدمة ذكاء اصطناعي. نحن لا نخزّنها. [سياسة الخصوصية](/privacy)',
     agreeTerms: 'أوافق على [الشروط](/terms) و[سياسة الخصوصية](/privacy).',
     signInNote:
       'نحفظ اسمك وبريدك الإلكتروني وصورتك وخطتك واستخدامك. للملخصات والإجابات، يُرسل عنوان الفيديو والتعليقات إلى خدمة ذكاء اصطناعي.',
@@ -156,8 +152,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Dein Abo konnte nicht gekündigt werden, deshalb wurde nichts gelöscht. Bitte versuche es später noch einmal.',
     privacyPolicy: 'Datenschutzerklärung',
     terms: 'Nutzungsbedingungen',
-    agreeAi:
-      'Wenn du eine Zusammenfassung oder Antwort anforderst, stimmst du zu, dass Titel und Kommentare dieses Videos an unseren Server und einen KI-Dienst gehen. Wir speichern sie nicht. [Datenschutzerklärung](/privacy)',
     agreeTerms:
       'Ich stimme den [Nutzungsbedingungen](/terms) und der [Datenschutzerklärung](/privacy) zu.',
     signInNote:
@@ -212,8 +206,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'No se pudo cancelar tu suscripción, así que no se eliminó nada. Inténtalo más tarde.',
     privacyPolicy: 'Política de privacidad',
     terms: 'Condiciones',
-    agreeAi:
-      'Al pedir un resumen o una respuesta, aceptas que el título y los comentarios de este video se envíen a nuestro servidor y a un servicio de IA. No los guardamos. [Política de privacidad](/privacy)',
     agreeTerms: 'Acepto las [Condiciones](/terms) y la [Política de privacidad](/privacy).',
     signInNote:
       'Guardamos tu nombre, correo, foto, plan y uso. Para los resúmenes y las respuestas, el título del video y los comentarios se envían a un servicio de IA.',
@@ -270,8 +262,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Votre abonnement n’a pas pu être résilié, donc rien n’a été supprimé. Veuillez réessayer plus tard.',
     privacyPolicy: 'Politique de confidentialité',
     terms: 'Conditions',
-    agreeAi:
-      'En demandant un résumé ou une réponse, vous acceptez que le titre et les commentaires de cette vidéo soient envoyés à notre serveur et à un service d’IA. Nous ne les conservons pas. [Politique de confidentialité](/privacy)',
     agreeTerms:
       'J’accepte les [Conditions](/terms) et la [Politique de confidentialité](/privacy).',
     signInNote:
@@ -323,8 +313,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Не удалось отменить подписку, поэтому ничего не удалено. Повторите попытку позже.',
     privacyPolicy: 'Политика конфиденциальности',
     terms: 'Условия',
-    agreeAi:
-      'Запрашивая сводку или ответ, вы соглашаетесь, что название и комментарии этого видео отправляются на наш сервер и в ИИ-сервис. Мы их не храним. [Политика конфиденциальности](/privacy)',
     agreeTerms: 'Я принимаю [Условия](/terms) и [Политику конфиденциальности](/privacy).',
     signInNote:
       'Мы храним ваше имя, адрес электронной почты, фото, тариф и данные об использовании. Для сводок и ответов название видео и комментарии отправляются в ИИ-сервис.',
@@ -371,7 +359,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: '无法取消你的订阅，因此没有删除任何内容。请稍后再试。',
     privacyPolicy: '隐私政策',
     terms: '条款',
-    agreeAi: '请求摘要或回答，即表示你同意将此视频的标题和评论发送到我们的服务器和一项 AI 服务。我们不会保存这些内容。[隐私政策](/privacy)',
     agreeTerms: '我同意[条款](/terms)和[隐私政策](/privacy)。',
     signInNote: '我们会保存你的姓名、电子邮件地址、头像、方案和使用情况。生成摘要和回答时，视频标题和评论会发送到一项 AI 服务。',
   },
@@ -417,8 +404,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: 'サブスクリプションを解約できなかったため、何も削除していません。しばらくしてからもう一度お試しください。',
     privacyPolicy: 'プライバシーポリシー',
     terms: '利用規約',
-    agreeAi:
-      '要約や回答を求めることで、この動画のタイトルとコメントが当社のサーバーと AI サービスに送られることに同意します。保存はしません。[プライバシーポリシー](/privacy)',
     agreeTerms: '[利用規約](/terms)と[プライバシーポリシー](/privacy)に同意します。',
     signInNote: '名前、メールアドレス、写真、プラン、利用状況を保存します。要約と回答のために、動画のタイトルとコメントが AI サービスに送られます。',
   },
@@ -464,8 +449,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: '구독을 해지하지 못해 아무것도 삭제하지 않았습니다. 나중에 다시 시도해 주세요.',
     privacyPolicy: '개인정보처리방침',
     terms: '이용약관',
-    agreeAi:
-      '요약이나 답변을 요청하면 이 동영상의 제목과 댓글이 당사 서버와 AI 서비스로 전송되는 데 동의하게 됩니다. 저장하지 않습니다. [개인정보처리방침](/privacy)',
     agreeTerms: '[이용약관](/terms)과 [개인정보처리방침](/privacy)에 동의합니다.',
     signInNote: '이름, 이메일 주소, 사진, 요금제, 사용량을 저장합니다. 요약과 답변을 위해 동영상 제목과 댓글이 AI 서비스로 전송됩니다.',
   },
@@ -515,8 +498,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Não foi possível cancelar a sua subscrição, por isso nada foi eliminado. Tente novamente mais tarde.',
     privacyPolicy: 'Política de privacidade',
     terms: 'Termos',
-    agreeAi:
-      'Ao pedir um resumo ou uma resposta, concorda que o título e os comentários deste vídeo sejam enviados ao nosso servidor e a um serviço de IA. Não os guardamos. [Política de privacidade](/privacy)',
     agreeTerms: 'Concordo com os [Termos](/terms) e a [Política de privacidade](/privacy).',
     signInNote:
       'Guardamos o seu nome, e-mail, foto, plano e utilização. Para resumos e respostas, o título do vídeo e os comentários são enviados a um serviço de IA.',
@@ -568,8 +549,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Non è stato possibile disdire il tuo abbonamento, quindi non è stato eliminato nulla. Riprova più tardi.',
     privacyPolicy: 'Informativa sulla privacy',
     terms: 'Termini',
-    agreeAi:
-      'Chiedendo un riassunto o una risposta, accetti che il titolo e i commenti di questo video vengano inviati al nostro server e a un servizio di IA. Non li conserviamo. [Informativa sulla privacy](/privacy)',
     agreeTerms: 'Accetto i [Termini](/terms) e l’[Informativa sulla privacy](/privacy).',
     signInNote:
       'Conserviamo il tuo nome, email, foto, piano e utilizzo. Per riassunti e risposte, il titolo del video e i commenti vengono inviati a un servizio di IA.',
@@ -621,8 +600,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'आपकी सदस्यता रद्द नहीं हो सकी, इसलिए कुछ भी नहीं हटाया गया। कृपया बाद में फिर कोशिश करें।',
     privacyPolicy: 'गोपनीयता नीति',
     terms: 'शर्तें',
-    agreeAi:
-      'सारांश या जवाब माँगकर आप सहमत होते हैं कि इस वीडियो का शीर्षक और टिप्पणियाँ हमारे सर्वर और एक AI सेवा को भेजी जाएँ। हम उन्हें सहेजते नहीं हैं। [गोपनीयता नीति](/privacy)',
     agreeTerms: 'मैं [शर्तों](/terms) और [गोपनीयता नीति](/privacy) से सहमत हूँ।',
     signInNote:
       'हम आपका नाम, ईमेल, फ़ोटो, प्लान और उपयोग सहेजते हैं। सारांश और जवाब के लिए वीडियो का शीर्षक और टिप्पणियाँ एक AI सेवा को भेजी जाती हैं।',
@@ -674,8 +651,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Langganan Anda tidak dapat dibatalkan, jadi tidak ada yang dihapus. Silakan coba lagi nanti.',
     privacyPolicy: 'Kebijakan privasi',
     terms: 'Ketentuan',
-    agreeAi:
-      'Dengan meminta ringkasan atau jawaban, Anda setuju bahwa judul dan komentar video ini dikirim ke server kami dan layanan AI. Kami tidak menyimpannya. [Kebijakan privasi](/privacy)',
     agreeTerms: 'Saya menyetujui [Ketentuan](/terms) dan [Kebijakan privasi](/privacy).',
     signInNote:
       'Kami menyimpan nama, email, foto, paket, dan pemakaian Anda. Untuk ringkasan dan jawaban, judul video dan komentar dikirim ke layanan AI.',
@@ -726,8 +701,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: 'Không thể hủy gói đăng ký của bạn nên chưa có gì bị xóa. Vui lòng thử lại sau.',
     privacyPolicy: 'Chính sách quyền riêng tư',
     terms: 'Điều khoản',
-    agreeAi:
-      'Khi yêu cầu tóm tắt hoặc câu trả lời, bạn đồng ý gửi tiêu đề và bình luận của video này tới máy chủ của chúng tôi và một dịch vụ AI. Chúng tôi không lưu chúng. [Chính sách quyền riêng tư](/privacy)',
     agreeTerms: 'Tôi đồng ý với [Điều khoản](/terms) và [Chính sách quyền riêng tư](/privacy).',
     signInNote:
       'Chúng tôi lưu tên, email, ảnh, gói và mức sử dụng của bạn. Để tạo tóm tắt và câu trả lời, tiêu đề video và bình luận được gửi tới một dịch vụ AI.',
@@ -778,8 +751,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: 'Не вдалося скасувати підписку, тому нічого не видалено. Спробуйте пізніше.',
     privacyPolicy: 'Політика конфіденційності',
     terms: 'Умови',
-    agreeAi:
-      'Просячи підсумок або відповідь, ви погоджуєтеся, що назва й коментарі цього відео надсилаються на наш сервер і до ШІ-сервісу. Ми їх не зберігаємо. [Політика конфіденційності](/privacy)',
     agreeTerms: 'Я приймаю [Умови](/terms) та [Політику конфіденційності](/privacy).',
     signInNote:
       'Ми зберігаємо ваше ім’я, електронну адресу, фото, план і дані про використання. Для підсумків і відповідей назва відео та коментарі надсилаються до ШІ-сервісу.',
@@ -831,8 +802,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Nie udało się anulować subskrypcji, więc nic nie zostało usunięte. Spróbuj ponownie później.',
     privacyPolicy: 'Polityka prywatności',
     terms: 'Regulamin',
-    agreeAi:
-      'Prosząc o podsumowanie lub odpowiedź, zgadzasz się, że tytuł i komentarze tego filmu trafią na nasz serwer i do usługi AI. Nie przechowujemy ich. [Polityka prywatności](/privacy)',
     agreeTerms: 'Akceptuję [Regulamin](/terms) i [Politykę prywatności](/privacy).',
     signInNote:
       'Przechowujemy twoje imię i nazwisko, e-mail, zdjęcie, plan i dane o użyciu. Na potrzeby podsumowań i odpowiedzi tytuł filmu i komentarze trafiają do usługi AI.',
@@ -885,8 +854,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
       'Je abonnement kon niet worden opgezegd, dus er is niets verwijderd. Probeer het later opnieuw.',
     privacyPolicy: 'Privacybeleid',
     terms: 'Voorwaarden',
-    agreeAi:
-      'Als je om een samenvatting of antwoord vraagt, ga je ermee akkoord dat de titel en reacties van deze video naar onze server en een AI-dienst gaan. We bewaren ze niet. [Privacybeleid](/privacy)',
     agreeTerms: 'Ik ga akkoord met de [Voorwaarden](/terms) en het [Privacybeleid](/privacy).',
     signInNote:
       'We bewaren je naam, e-mailadres, foto, abonnement en gebruik. Voor samenvattingen en antwoorden gaan de videotitel en reacties naar een AI-dienst.',
@@ -936,8 +903,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: 'لغو اشتراک شما ممکن نشد، بنابراین چیزی حذف نشد. لطفاً بعداً دوباره امتحان کنید.',
     privacyPolicy: 'سیاست حریم خصوصی',
     terms: 'شرایط',
-    agreeAi:
-      'با درخواست خلاصه یا پاسخ، می‌پذیرید که عنوان و دیدگاه‌های این ویدیو به سرور ما و یک سرویس هوش مصنوعی فرستاده شوند. ما آن‌ها را ذخیره نمی‌کنیم. [سیاست حریم خصوصی](/privacy)',
     agreeTerms: 'با [شرایط](/terms) و [سیاست حریم خصوصی](/privacy) موافقم.',
     signInNote:
       'نام، ایمیل، عکس، طرح و میزان استفاده شما را ذخیره می‌کنیم. برای خلاصه‌ها و پاسخ‌ها، عنوان ویدیو و دیدگاه‌ها به یک سرویس هوش مصنوعی فرستاده می‌شوند.',
@@ -984,8 +949,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: 'לא ניתן היה לבטל את המינוי, ולכן דבר לא נמחק. נסו שוב מאוחר יותר.',
     privacyPolicy: 'מדיניות פרטיות',
     terms: 'תנאים',
-    agreeAi:
-      'בבקשת סיכום או תשובה אתם מסכימים ששם הסרטון הזה והתגובות שלו יישלחו לשרת שלנו ולשירות AI. אנחנו לא שומרים אותם. [מדיניות פרטיות](/privacy)',
     agreeTerms: 'אני מסכים/ה ל[תנאים](/terms) ול[מדיניות הפרטיות](/privacy).',
     signInNote:
       'אנחנו שומרים את השם, כתובת האימייל, התמונה, התוכנית והשימוש שלכם. לצורך סיכומים ותשובות, שם הסרטון והתגובות נשלחים לשירות AI.',

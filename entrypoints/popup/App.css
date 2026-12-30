@@ -425,8 +425,7 @@ p {
   accent-color: var(--red);
 }
 
-.sign-in-terms a,
-.ai-notice a {
+.sign-in-terms a {
   color: inherit;
   text-underline-offset: 2px;
 }
@@ -712,10 +711,6 @@ main > * {
 .summary-card > .note {
   margin-top: -4px;
   text-align: center;
-}
-
-.ai-notice {
-  color: var(--soft);
 }
 
 .summary-text {

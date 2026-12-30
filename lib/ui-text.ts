@@ -153,7 +153,6 @@ export interface UiCopy {
   privacyPolicy: string;
   terms: string;
   /** Links are written as [text](/page), see LinkedText. */
-  agreeAi: string;
   agreeTerms: string;
   signInNote: string;
 }
@@ -320,8 +319,6 @@ const EN: UiCopy = {
     'Your subscription could not be cancelled, so nothing was deleted. Please try again later.',
   privacyPolicy: 'Privacy policy',
   terms: 'Terms',
-  agreeAi:
-    'By asking for a summary or answer, you agree that this video’s title and comments go to our server and an AI service. We do not store them. [Privacy policy](/privacy)',
   agreeTerms: 'I agree to the [Terms](/terms) and [Privacy Policy](/privacy).',
   signInNote:
     'We save your name, email, picture, plan and usage. For summaries and answers, the video title and comments go to an AI service.',

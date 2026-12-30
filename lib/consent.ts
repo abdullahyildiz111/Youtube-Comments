@@ -1,41 +1,27 @@
 export const CONSENT_KEY = 'comment-catcher:consent';
 const OPENED_KEY = 'comment-catcher:opened';
 
-// Raise this when the extension starts to collect more, or to use it differently,
-// and change the texts. Everyone then sees the line and the checkbox again.
+// Raise this when people have to accept the terms and the privacy policy again.
+// They do so the next time they sign in, see PRIVACY.md.
 const CONSENT_VERSION = 2;
-
-/**
- * What people agree to:
- * - `ai`: the video's title and comments go to our server and the AI. They agree
- *   by asking for a summary, below a line that says so.
- * - `terms`: the terms and the privacy policy, with the checkbox at the sign-in.
- *   The text next to it covers `ai` as well.
- */
-export type Agreement = 'ai' | 'terms';
 
 interface StoredConsent {
   version?: unknown;
   at?: string;
-  /** Missing in what the former consent screen saved. That one covered everything. */
-  to?: Agreement;
+  /** Test builds saved 'ai' for people who had only asked for a summary. */
+  to?: string;
 }
 
-export async function readAgreements(): Promise<Record<Agreement, boolean>> {
+/** Whether the person accepted the terms and the privacy policy, here or on the former consent screen. */
+export async function hasAcceptedTerms(): Promise<boolean> {
   const stored = await browser.storage.local.get(CONSENT_KEY);
   const consent = stored[CONSENT_KEY] as StoredConsent | undefined;
-  const ai = consent?.version === CONSENT_VERSION;
-  return { ai, terms: ai && consent?.to !== 'ai' };
+  return consent?.version === CONSENT_VERSION && consent.to !== 'ai';
 }
 
-/** Whether the person agreed to this. Nothing it is about may be sent before. */
-export async function hasAgreed(to: Agreement): Promise<boolean> {
-  return (await readAgreements())[to];
-}
-
-export async function agreeTo(to: Agreement): Promise<void> {
-  if (await hasAgreed(to)) return;
-  const consent: StoredConsent = { version: CONSENT_VERSION, at: new Date().toISOString(), to };
+export async function acceptTerms(): Promise<void> {
+  if (await hasAcceptedTerms()) return;
+  const consent: StoredConsent = { version: CONSENT_VERSION, at: new Date().toISOString() };
   await browser.storage.local.set({ [CONSENT_KEY]: consent });
 }
 
