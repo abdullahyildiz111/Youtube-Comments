@@ -62,6 +62,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   **Summarize all comments**.
 - Replies are loaded in small parallel batches while the main thread is still
   loading.
+- A load goes on while the tab is in the background. If Chrome freezes the tab,
+  which ends the requests under way, the load starts again when you come back.
 - The popup has the same **Sort by** control YouTube puts above its comments,
   with the same two options: **Top** and **Newest**. "Top" is a ranking
   YouTube computes on its side, not a like-count sort, so the extension asks
@@ -100,6 +102,11 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   of these arrive on the comment record itself: pinning is sent on the
   rendered thread and the heart in a separate toolbar entity, so they are read
   from there and merged in.
+- The reply button on YouTube also counts answers to a reply that was removed,
+  which the page itself does not show. For a thread that holds fewer replies than
+  its button says, the extension asks once more in a simpler way that returns
+  them. That is a handful of requests for a video, at most 40, and none for
+  buttons from a thousand replies on, because YouTube rounds those numbers.
 - A comment that is only a GIF or a picture has no text on YouTube. It is listed,
   found by search, exported and given to the AI as `[GIF]` or `[Image]`.
 - Replies are shown as a tree with the same connector lines YouTube draws,

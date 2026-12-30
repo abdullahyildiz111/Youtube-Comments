@@ -37,6 +37,8 @@ const STALE_CHAIN_PAGES = 3;
 // answered it completely; the extension's unpaced bursts stopped early
 // around 4,200 of 4,600 comments on the same video.
 const FETCH_GAP_MS = 120;
+// Extra pages at the end of a load, for threads that came up short of their button.
+const SHORT_THREAD_PAGES = 40;
 
 // Captured before YouTube wraps fetch. A wrapped fetch applies the response
 // to the open comments section, so a Newest request would switch the page's
@@ -70,6 +72,8 @@ export type ContinuationFetcher = (
   token: string,
   clickTrackingParams?: string,
   sort?: CommentSortOrder,
+  /** Ask for the thread as a plain list, see plainContext(). */
+  plain?: boolean,
 ) => Promise<unknown>;
 
 export interface LoadAllRequest {
@@ -157,6 +161,14 @@ function getInnertubeContext(): InnertubeContext {
   if (context?.client) return context as unknown as InnertubeContext;
 
   throw new Error('YouTube client data is not ready. Refresh the video page.');
+}
+
+// YouTube nests replies for a client that describes itself fully, and then leaves
+// out the answers to a reply that was removed. The button still counts those. A
+// client that only gives its name gets the whole thread as a plain list.
+function plainContext(): InnertubeContext {
+  const { clientName, clientVersion, hl, gl, visitorData } = getInnertubeContext().client;
+  return { client: { clientName, clientVersion, hl, gl, visitorData } };
 }
 
 function getYtInitialData(): unknown {
@@ -394,6 +406,20 @@ function continuationLists(data: unknown): unknown[][] {
   }
 
   return lists;
+}
+
+// YouTube answers a continuation with an action, even when there is nothing left
+// to show. An answer without one is a hiccup and says nothing about the thread.
+function answersContinuation(data: unknown): boolean {
+  const payload = asRecord(data);
+  return Boolean(
+    payload?.continuationContents ||
+      [
+        payload?.onResponseReceivedEndpoints,
+        payload?.onResponseReceivedActions,
+        payload?.onResponseReceivedCommands,
+      ].some((actions) => Array.isArray(actions) && actions.length > 0),
+  );
 }
 
 function accessibilityLabel(value: unknown): string {
@@ -1535,9 +1561,10 @@ export async function fetchContinuationText(
   token: string,
   clickTrackingParams?: string,
   authorize = true,
+  plain = false,
 ): Promise<string> {
   const response = await requestInnertube(
-    getInnertubeContext(),
+    plain ? plainContext() : getInnertubeContext(),
     { continuation: token },
     clickTrackingParams,
     authorize,
@@ -1758,6 +1785,10 @@ export async function fetchAllVideoComments(
   const featuredIds = new Set<string>();
   // Reply totals as the Top listing's expand button reports them.
   const featuredReplyCounts = new Map<string, string>();
+  // The highest number on each thread's reply button in either listing, and the
+  // continuation that opens the thread. Newest leaves nothing out, so it wins.
+  const buttonTotals = new Map<string, number>();
+  const threadTokens = new Map<string, QueuedToken>();
   const topReplyCursors = new Map<string, number>();
   const newestReplyCursors = new Map<string, number>();
   let topCursor = 0;
@@ -1956,6 +1987,9 @@ export async function fetchAllVideoComments(
               next.clickTrackingParams,
               next.sort !== 'newest',
             );
+        if (next.isReply && !answersContinuation(data)) {
+          throw new Error('YouTube sent an empty answer for a reply thread.');
+        }
         break;
       } catch (error) {
         if (error instanceof InnertubeRateLimitError) {
@@ -2037,6 +2071,17 @@ export async function fetchAllVideoComments(
         if (prevCount == null || (nextCount != null && nextCount > prevCount)) {
           featuredReplyCounts.set(id, count);
         }
+      }
+    }
+
+    if (!next.isReply) {
+      for (const [id, count] of parsed.replyButtonCounts) {
+        buttonTotals.set(id, Math.max(buttonTotals.get(id) ?? 0, parseCompactCount(count) ?? 0));
+      }
+      for (const token of parsed.replyTokens) {
+        if (!token.parentId) continue;
+        if (threadTokens.has(token.parentId) && next.sort !== 'newest') continue;
+        threadTokens.set(token.parentId, token);
       }
     }
 
@@ -2172,14 +2217,64 @@ export async function fetchAllVideoComments(
   }
 
   const hitFuse = held.size >= commentCap || pages >= CRAWL_PAGE_FUSE;
+  const truncated =
+    gaveUp ||
+    hitFuse ||
+    failedTokens > 0 ||
+    pageQueue.length > 0 ||
+    replyQueue.length > 0;
+
+  // Asks once more, as a plain list, for the few threads that hold fewer replies
+  // than their button says. It is an extra: if it fails, the load is as good as before.
+  const completeShortThreads = async (): Promise<void> => {
+    const loaded = new Map<string, number>();
+    for (const id of held.keys()) {
+      const root = parentCommentId(id);
+      if (root) loaded.set(root, (loaded.get(root) ?? 0) + 1);
+    }
+
+    let pagesLeft = SHORT_THREAD_PAGES;
+    for (const [root, total] of buttonTotals) {
+      // YouTube rounds from a thousand on, so there is no telling what is missing.
+      if (total >= 1_000 || !held.has(root)) continue;
+      let count = loaded.get(root) ?? 0;
+      let token = threadTokens.get(root)?.token;
+      while (token && count < total) {
+        if (pagesLeft <= 0) return;
+        pagesLeft -= 1;
+        await paceFetch();
+        if (!stillHere()) return;
+
+        let parsed: ReturnType<typeof parseNextResponse>;
+        try {
+          const data = fetchPage
+            ? await fetchPage(token, undefined, 'newest', true)
+            : await fetchInnertube(plainContext(), { continuation: token }, undefined, false);
+          activeFetchVideoId = videoId;
+          parsed = parseNextResponse(data, true, root, false);
+        } catch (error) {
+          if (error instanceof InnertubeRateLimitError) return;
+          break;
+        }
+
+        const added: YouTubeComment[] = [];
+        for (const comment of parsed.comments) {
+          if (held.has(comment.id) || parentCommentId(comment.id) !== root) continue;
+          const state = heldFrom(comment);
+          held.set(comment.id, state);
+          added.push(materialize(comment, state));
+        }
+        count += added.length;
+        if (added.length > 0) await safeProgress(held.size, totalCommentsLabel, added);
+        token = parsed.pageTokens[0]?.token;
+      }
+    }
+  };
+  if (!truncated && stillHere()) await completeShortThreads();
+
   return {
     count: held.size,
-    truncated:
-      gaveUp ||
-      hitFuse ||
-      failedTokens > 0 ||
-      pageQueue.length > 0 ||
-      replyQueue.length > 0,
+    truncated,
     topThreads: topViewEnded
       ? [...featuredIds].filter((id) => !parentCommentId(id) && held.has(id)).length
       : null,

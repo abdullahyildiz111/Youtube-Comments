@@ -42,6 +42,7 @@ async function fetchContinuationFromPage(
   token: string,
   clickTrackingParams?: string,
   sort?: CommentSortOrder,
+  plain?: boolean,
 ): Promise<unknown> {
   const response = (await browser.tabs.sendMessage(
     tabId,
@@ -52,6 +53,7 @@ async function fetchContinuationFromPage(
       clickTrackingParams,
       // Newest must stay unsigned so YouTube does not save it as the page sort.
       authorize: sort !== 'newest',
+      plain,
     },
     { frameId: 0 },
   )) as { body?: string; error?: string; rateLimited?: boolean } | undefined;
@@ -78,48 +80,65 @@ export async function runCommentCrawl(options: {
 
   const cancelled = () => job.cancelled || jobs.get(options.tabId) !== job;
 
+  // Batches the tab did not take. The crawl hands every comment over only once,
+  // so they go out again with the next batch.
+  const lostComments: YouTubeComment[] = [];
+  const lostPatches: CommentPatch[] = [];
+  const deliver = async (
+    count: number,
+    totalCommentsLabel?: string | null,
+    added: YouTubeComment[] = [],
+    patched: CommentPatch[] = [],
+  ) => {
+    if (cancelled()) return;
+    const comments = [...lostComments.splice(0), ...added];
+    const patches = [...lostPatches.splice(0), ...patched];
+    const message: {
+      type: typeof CRAWL_MESSAGES.batch;
+      requestId: string;
+      videoId: string;
+      count: number;
+      totalCommentsLabel?: string | null;
+      comments?: YouTubeComment[];
+      patches?: CommentPatch[];
+    } = {
+      type: CRAWL_MESSAGES.batch,
+      requestId: options.requestId,
+      videoId: options.videoId,
+      count,
+      totalCommentsLabel,
+      comments: comments.length > 0 ? comments : undefined,
+      patches: patches.length > 0 ? patches : undefined,
+    };
+    // A brief tab hiccup must not abort the crawl. Throwing here used to stop
+    // the whole load around 4,200 comments while YouTube still had more.
+    try {
+      await browser.tabs.sendMessage(options.tabId, message, { frameId: 0 });
+    } catch {
+      lostComments.push(...comments);
+      lostPatches.push(...patches);
+    }
+  };
+
   try {
     const result = await fetchAllVideoComments(
-      async (count, totalCommentsLabel, added, patches) => {
-        if (cancelled()) return;
-        const message: {
-          type: typeof CRAWL_MESSAGES.batch;
-          requestId: string;
-          videoId: string;
-          count: number;
-          totalCommentsLabel?: string | null;
-          comments?: YouTubeComment[];
-          patches?: CommentPatch[];
-        } = {
-          type: CRAWL_MESSAGES.batch,
-          requestId: options.requestId,
-          videoId: options.videoId,
-          count,
-          totalCommentsLabel,
-          comments: added && added.length > 0 ? added : undefined,
-          patches: patches && patches.length > 0 ? patches : undefined,
-        };
-        // A brief tab hiccup must not abort the crawl. Dropping the batch
-        // loses progress for that page only; throwing here used to stop the
-        // whole load around 4,200 comments while YouTube still had more.
-        try {
-          await browser.tabs.sendMessage(options.tabId, message, { frameId: 0 });
-        } catch {
-          // The content script may reconnect on the next batch.
-        }
-      },
+      deliver,
       undefined,
       options.videoId,
       cancelled,
-      (token, clickTrackingParams, sort) =>
+      (token, clickTrackingParams, sort, plain) =>
         fetchContinuationFromPage(
           options.tabId,
           options.requestId,
           token,
           clickTrackingParams,
           sort,
+          plain,
         ),
     );
+    if (lostComments.length > 0 || lostPatches.length > 0) {
+      await deliver(result.count, result.totalCommentsLabel);
+    }
 
     return {
       ok: true,
