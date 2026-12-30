@@ -17,13 +17,15 @@ to "YouTube" in the title, end it with "for YouTube™".
 
 > Summarize, search and export the comments of any YouTube video.
 >
-> Open a video and the extension loads the whole comment section, replies included, without scrolling. Then you can:
+> Open a video and the extension loads the whole comment section by itself, replies included, without scrolling. This is on by default and free. Then you can:
 >
 > • Get an AI summary of the comments and replies in one paragraph, in the language you choose
 > • Find any comment by word, username or timestamp
 > • Ask questions, such as "What are people complaining about?"
 > • Download everything to Excel or Google Sheets (CSV), or as a PDF
 > • Sort by Top or Newest
+> • See the same comments as YouTube's Top view, or turn on Show spam to list the ones it leaves out
+> • Switch between light and dark mode
 >
 > WHO IT HELPS
 > Viewers who want the main points of a long comment section. Creators who want to know what their audience liked or asked. Students, researchers and marketers who need feedback as data.
@@ -31,22 +33,25 @@ to "YouTube" in the title, end it with "for YouTube™".
 > It summarizes the comments, not the video itself.
 >
 > FREE
-> Loading, sorting, searching and exporting are free and need no account. Your first 3 AI summaries need no account either. Sign in with Google to get 3 AI summaries and 5 questions every month.
+> Loading all comments automatically, sorting, searching and exporting are free and need no account. Your first 3 AI summaries need no account either. Sign in with Google to get 3 AI summaries and 5 questions every month.
 >
 > PAID PLAN
-> $7.99 a month for 5,000 AI summaries and questions, and automatic summaries when you open a video. Cancel any time. 14-day refund.
+> $7.99 a month for 5,000 AI actions (each summary or question is one) and automatic summaries when you open a video. A monthly limit on AI costs applies too, see our website. Cancel any time. 14-day refund.
 >
 > YOUR DATA
-> The extension works only on YouTube. Comments and the video title are sent to our server and an AI service only for an AI summary or answer, and we do not store them. If you sign in, we store your name, email, profile picture, plan and usage. We never sell your data.
+> The extension works only on YouTube. Loading, searching and exporting happen in your browser. Comments and the video title are sent to our server and an AI service only for an AI summary or answer, and we do not store them. If you sign in, we store your name, email, profile picture, plan and usage. We never sell your data.
 >
 > AI can make mistakes, so check the comments before you rely on an answer.
 >
 > The paid plan is sold by the developer of this extension, not by Google. Payments are handled by Paddle. This extension is not affiliated with YouTube or Google.
 
+The paid plan has to be for sale when this text goes live. Until then, leave out "PAID PLAN" and the sentence about Paddle,
+and answer **No** to in-app purchases below.
+
 - Category: **Tools**
 - Language: English
 - Store icon: `icon-128.png`
-- Screenshots: `screenshot-1.png`, `screenshot-2.png`, `screenshot-3.png`
+- Screenshots: `screenshot-1.png`, `screenshot-2.png`, `screenshot-3.png`, `screenshot-4.png`
 - Small promo tile: `promo-440x280.png`
 - Homepage: the website. Support: `mailto:` the support address, or the website.
 
@@ -84,7 +89,11 @@ Then tick all three promises: not sold, not used for anything else, not used for
 
 ## For the reviewers (test instructions)
 
-> Open any YouTube video with comments and click the extension. Choose "Load all comments". Loading, search and export run in the browser and need no account. "Summarize all comments" works 3 times without an account; pressing it sends the video's title and comments to our server and an AI service. For questions and more summaries, tick the box for the terms and privacy policy and sign in with any Google account; it gets 3 summaries and 5 questions.
+> 1. Open a YouTube video with comments. If the tab was open before you installed the extension, refresh it. Click the extension. There is no opening screen, and nothing is read on YouTube before this first click.
+> 2. All comments load by themselves, because "Auto" is on by default. "Auto" and "Dark mode" are at the top of the account menu, the last button in the header. "Load all" does the same by hand. Loading, sorting, searching and exporting run in the browser and need no account.
+> 3. "Show spam" is off by default, so the list under Top matches YouTube's Top view. Turn it on to list the comments that view leaves out.
+> 4. "Summarize all comments" works 3 times without an account. It sends the video's title and comments to our server and an AI service. Without the paid plan, no summary is ever made automatically.
+> 5. For questions and more summaries, open the account menu, tick "I agree to the Terms and Privacy Policy" in the row below the Google button, and sign in with any Google account. The button works only after the tick. A free account gets 3 summaries and 5 questions a month.
 
 ## After the first upload
 
