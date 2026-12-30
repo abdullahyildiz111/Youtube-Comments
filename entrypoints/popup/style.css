@@ -26,25 +26,24 @@
   -webkit-text-size-adjust: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0f0f0f;
-    --card: #1d1d1d;
-    --ink: #f1f1f1;
-    --soft: #aaaaaa;
-    --line: #333333;
-    --chip: #2e2e2e;
-    --chip-hover: #3f3f3f;
-    --link: #3ea6ff;
-    --error: #ffb4ab;
-    --error-back: #3b1a18;
-    --mark: #8a6d00;
-    --glow: 0.36;
-    --on-glow: #cccccc;
-    --shadow: none;
-    --shadow-high: 0 0 0 1px #3a3a3a, 0 12px 40px rgb(0 0 0 / 70%);
-    color-scheme: dark;
-  }
+/* Set before the first paint by public/popup-mode.js. See theme.ts. */
+:root[data-theme='dark'] {
+  --page: #0f0f0f;
+  --card: #1d1d1d;
+  --ink: #f1f1f1;
+  --soft: #aaaaaa;
+  --line: #333333;
+  --chip: #2e2e2e;
+  --chip-hover: #3f3f3f;
+  --link: #3ea6ff;
+  --error: #ffb4ab;
+  --error-back: #3b1a18;
+  --mark: #8a6d00;
+  --glow: 0.36;
+  --on-glow: #cccccc;
+  --shadow: none;
+  --shadow-high: 0 0 0 1px #3a3a3a, 0 12px 40px rgb(0 0 0 / 70%);
+  color-scheme: dark;
 }
 
 * {

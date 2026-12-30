@@ -1,6 +1,18 @@
-// Applies the saved toolbar-popup size before first paint.
-// Keep the key and limits in sync with entrypoints/popup/popup-size.ts.
+// Applies the theme and the saved toolbar-popup size before first paint.
+// Keep the theme in sync with entrypoints/popup/theme.ts, and the size key and
+// limits with entrypoints/popup/popup-size.ts.
 (function () {
+  var theme;
+  try {
+    theme = localStorage.getItem('comment-catcher:theme');
+  } catch {
+    // Ignore unreadable storage and follow the browser.
+  }
+  if (theme !== 'light' && theme !== 'dark') {
+    theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.dataset.theme = theme;
+
   if (new URLSearchParams(location.search).get('detached') === '1') {
     document.documentElement.classList.add('is-detached');
     return;

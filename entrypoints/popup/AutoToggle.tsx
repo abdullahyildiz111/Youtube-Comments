@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useUiText } from '@/lib/ui-text';
 
 interface AutoToggleProps {
@@ -11,15 +11,38 @@ interface AutoToggleProps {
 export function AutoToggle({ checked, summarizes, onChange }: AutoToggleProps) {
   const { copy } = useUiText();
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    // Below the switch, or above it where the window ends.
+    const place = () => {
+      const row = rootRef.current?.getBoundingClientRect();
+      const tooltip = tooltipRef.current;
+      if (!row || !tooltip) return;
+      const height = tooltip.offsetHeight;
+      const top = row.bottom + height <= window.innerHeight ? row.bottom : row.top - height;
+      tooltip.style.top = `${top}px`;
+    };
+    place();
+    // The menu scrolls in a small window, also by itself to a switch that gets the focus.
+    document.addEventListener('scroll', place, true);
+    return () => document.removeEventListener('scroll', place, true);
+  }, [open]);
 
   return (
     <div
       className="auto-toggle"
+      ref={rootRef}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') setOpen(false);
+        if (event.key !== 'Escape' || !open) return;
+        // The next Escape closes the menu.
+        event.stopPropagation();
+        setOpen(false);
       }}
     >
       <label className="switch-row">
@@ -37,7 +60,12 @@ export function AutoToggle({ checked, summarizes, onChange }: AutoToggleProps) {
         />
         <span className="switch-track" />
       </label>
-      <span id={tooltipId} role="tooltip" className={`auto-tooltip${open ? ' is-open' : ''}`}>
+      <span
+        id={tooltipId}
+        ref={tooltipRef}
+        role="tooltip"
+        className={`auto-tooltip${open ? ' is-open' : ''}`}
+      >
         {summarizes ? copy.autoTitle : copy.autoLoadTitle}
       </span>
     </div>

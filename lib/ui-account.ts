@@ -45,8 +45,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Vazgeç',
     cancelFailed:
       'Aboneliğiniz iptal edilemedi, bu yüzden hiçbir şey silinmedi. Lütfen daha sonra tekrar deneyin.',
-    privacyPolicy: 'Gizlilik politikası',
-    terms: 'Koşullar',
   },
   ar: {
     privacyNote: 'تُرسل التعليقات إلى خادمنا وإلى خدمة ذكاء اصطناعي لهذا الغرض. نحن لا نخزّنها.',
@@ -88,8 +86,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: 'سينتهي اشتراكك فورًا أيضًا.',
     cancel: 'إلغاء',
     cancelFailed: 'تعذّر إلغاء اشتراكك، لذلك لم يُحذف أي شيء. يُرجى المحاولة لاحقًا.',
-    privacyPolicy: 'سياسة الخصوصية',
-    terms: 'الشروط',
   },
   de: {
     privacyNote:
@@ -141,8 +137,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Abbrechen',
     cancelFailed:
       'Dein Abo konnte nicht gekündigt werden, deshalb wurde nichts gelöscht. Bitte versuche es später noch einmal.',
-    privacyPolicy: 'Datenschutzerklärung',
-    terms: 'Nutzungsbedingungen',
   },
   es: {
     privacyNote:
@@ -190,8 +184,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Cancelar',
     cancelFailed:
       'No se pudo cancelar tu suscripción, así que no se eliminó nada. Inténtalo más tarde.',
-    privacyPolicy: 'Política de privacidad',
-    terms: 'Condiciones',
   },
   fr: {
     privacyNote:
@@ -242,8 +234,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Annuler',
     cancelFailed:
       'Votre abonnement n’a pas pu être résilié, donc rien n’a été supprimé. Veuillez réessayer plus tard.',
-    privacyPolicy: 'Politique de confidentialité',
-    terms: 'Conditions',
   },
   ru: {
     privacyNote: 'Для этого комментарии отправляются на наш сервер и в ИИ-сервис. Мы их не храним.',
@@ -288,8 +278,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Отмена',
     cancelFailed:
       'Не удалось отменить подписку, поэтому ничего не удалено. Повторите попытку позже.',
-    privacyPolicy: 'Политика конфиденциальности',
-    terms: 'Условия',
   },
   zh: {
     privacyNote: '为此，评论会发送到我们的服务器和一项 AI 服务。我们不会保存这些评论。',
@@ -330,8 +318,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: '你的订阅也会立即结束。',
     cancel: '取消',
     cancelFailed: '无法取消你的订阅，因此没有删除任何内容。请稍后再试。',
-    privacyPolicy: '隐私政策',
-    terms: '条款',
   },
   ja: {
     privacyNote: 'このため、コメントは当社のサーバーと AI サービスに送られます。保存はしません。',
@@ -372,8 +358,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: 'サブスクリプションもすぐに終了します。',
     cancel: 'キャンセル',
     cancelFailed: 'サブスクリプションを解約できなかったため、何も削除していません。しばらくしてからもう一度お試しください。',
-    privacyPolicy: 'プライバシーポリシー',
-    terms: '利用規約',
   },
   ko: {
     privacyNote: '이를 위해 댓글이 당사 서버와 AI 서비스로 전송됩니다. 댓글은 저장하지 않습니다.',
@@ -414,8 +398,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: '구독도 즉시 종료됩니다.',
     cancel: '취소',
     cancelFailed: '구독을 해지하지 못해 아무것도 삭제하지 않았습니다. 나중에 다시 시도해 주세요.',
-    privacyPolicy: '개인정보처리방침',
-    terms: '이용약관',
   },
   pt: {
     privacyNote:
@@ -460,8 +442,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Cancelar',
     cancelFailed:
       'Não foi possível cancelar a sua subscrição, por isso nada foi eliminado. Tente novamente mais tarde.',
-    privacyPolicy: 'Política de privacidade',
-    terms: 'Termos',
   },
   it: {
     privacyNote:
@@ -507,8 +487,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Annulla',
     cancelFailed:
       'Non è stato possibile disdire il tuo abbonamento, quindi non è stato eliminato nulla. Riprova più tardi.',
-    privacyPolicy: 'Informativa sulla privacy',
-    terms: 'Termini',
   },
   hi: {
     privacyNote:
@@ -554,8 +532,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'रद्द करें',
     cancelFailed:
       'आपकी सदस्यता रद्द नहीं हो सकी, इसलिए कुछ भी नहीं हटाया गया। कृपया बाद में फिर कोशिश करें।',
-    privacyPolicy: 'गोपनीयता नीति',
-    terms: 'शर्तें',
   },
   id: {
     privacyNote:
@@ -601,8 +577,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Batal',
     cancelFailed:
       'Langganan Anda tidak dapat dibatalkan, jadi tidak ada yang dihapus. Silakan coba lagi nanti.',
-    privacyPolicy: 'Kebijakan privasi',
-    terms: 'Ketentuan',
   },
   vi: {
     privacyNote:
@@ -647,8 +621,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: 'Gói đăng ký của bạn cũng kết thúc ngay.',
     cancel: 'Hủy',
     cancelFailed: 'Không thể hủy gói đăng ký của bạn nên chưa có gì bị xóa. Vui lòng thử lại sau.',
-    privacyPolicy: 'Chính sách quyền riêng tư',
-    terms: 'Điều khoản',
   },
   uk: {
     privacyNote:
@@ -693,8 +665,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: 'Ваша підписка також завершиться одразу.',
     cancel: 'Скасувати',
     cancelFailed: 'Не вдалося скасувати підписку, тому нічого не видалено. Спробуйте пізніше.',
-    privacyPolicy: 'Політика конфіденційності',
-    terms: 'Умови',
   },
   pl: {
     privacyNote:
@@ -740,8 +710,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Anuluj',
     cancelFailed:
       'Nie udało się anulować subskrypcji, więc nic nie zostało usunięte. Spróbuj ponownie później.',
-    privacyPolicy: 'Polityka prywatności',
-    terms: 'Regulamin',
   },
   nl: {
     privacyNote: 'Hiervoor gaan de reacties naar onze server en een AI-dienst. We bewaren ze niet.',
@@ -788,8 +756,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancel: 'Annuleren',
     cancelFailed:
       'Je abonnement kon niet worden opgezegd, dus er is niets verwijderd. Probeer het later opnieuw.',
-    privacyPolicy: 'Privacybeleid',
-    terms: 'Voorwaarden',
   },
   fa: {
     privacyNote:
@@ -833,8 +799,6 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: 'اشتراک شما هم بلافاصله پایان می‌یابد.',
     cancel: 'انصراف',
     cancelFailed: 'لغو اشتراک شما ممکن نشد، بنابراین چیزی حذف نشد. لطفاً بعداً دوباره امتحان کنید.',
-    privacyPolicy: 'سیاست حریم خصوصی',
-    terms: 'شرایط',
   },
   he: {
     privacyNote: 'לשם כך התגובות נשלחות לשרת שלנו ולשירות AI. אנחנו לא שומרים אותן.',
@@ -875,7 +839,5 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     deletePaidWarning: 'גם המינוי שלכם יסתיים מיד.',
     cancel: 'ביטול',
     cancelFailed: 'לא ניתן היה לבטל את המינוי, ולכן דבר לא נמחק. נסו שוב מאוחר יותר.',
-    privacyPolicy: 'מדיניות פרטיות',
-    terms: 'תנאים',
   },
 };

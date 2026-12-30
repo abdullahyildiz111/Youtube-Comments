@@ -91,73 +91,11 @@ p {
   flex: 1;
   margin-inline-start: 8px;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Its explanation opens on hover and on keyboard focus. */
-
-.auto-toggle {
-  position: relative;
-  flex: none;
-  margin-inline: 6px 2px;
-}
-
-.auto-toggle .switch-row {
-  height: 32px;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.auto-toggle .switch-track {
-  width: 28px;
-  height: 16px;
-}
-
-.auto-toggle .switch-track::after {
-  width: 12px;
-  height: 12px;
-}
-
-.auto-toggle input:checked + .switch-track::after {
-  transform: translateX(12px);
-}
-
-/* Four of them and the switch leave just enough room for the title. */
-.app-header .icon-button {
-  width: 32px;
-  height: 32px;
-}
-
-.auto-tooltip {
-  position: absolute;
-  top: calc(100% + 2px);
-  inset-inline-end: -72px;
-  z-index: 30;
-  width: 220px;
-  padding: 10px 12px;
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 1.45;
-  background: var(--card);
-  border-radius: 10px;
-  box-shadow: var(--shadow-high);
-  visibility: hidden;
-}
-
-.auto-tooltip.is-open {
-  visibility: visible;
-}
-
-/* Keeps it open while the pointer moves down to it. */
-.auto-tooltip::before {
-  content: '';
-  position: absolute;
-  inset: -4px 0 100%;
 }
 
 .icon-button {
@@ -251,7 +189,7 @@ p {
 }
 
 .account-menu {
-  width: min(300px, 100% - 24px);
+  width: min(360px, 100% - 24px);
   max-height: calc(100vh - 66px);
   padding: 18px;
   display: flex;
@@ -359,26 +297,45 @@ p {
   border-radius: 12px;
 }
 
-.account-links,
-.legal-links {
+.account-links {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
 
-.account-menu .legal-links {
-  padding-top: 12px;
+.account-settings {
+  display: grid;
+}
+
+/* Below the account, when there is one to show. */
+.account-settings:not(:first-child) {
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
-.legal-links a {
-  color: var(--soft);
-  font-size: 12px;
-  text-underline-offset: 2px;
+.account-settings .switch-row {
+  min-height: 40px;
+  justify-content: space-between;
+  font-size: 14px;
 }
 
-.legal-links a:hover {
-  color: var(--ink);
+/* Opens on hover and on keyboard focus. Fixed, so the menu does not cut it off when it scrolls,
+   and narrow enough to leave the switches free. */
+.auto-tooltip {
+  position: fixed;
+  z-index: 1;
+  width: 250px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--card);
+  border-radius: 10px;
+  box-shadow: var(--shadow-high);
+  visibility: hidden;
+}
+
+.auto-tooltip.is-open {
+  visibility: visible;
 }
 
 .account-delete {
