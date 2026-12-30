@@ -2,12 +2,15 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { LinkedText } from '@/entrypoints/popup/LinkedText';
 import { GoogleSignIn, type SignInProps } from '@/entrypoints/popup/SignIn';
-import { ACCOUNT_KEY, runAccountAction, type AccountState } from '@/lib/account';
+import { ACCOUNT_KEY, isGuest, runAccountAction, type AccountState } from '@/lib/account';
 import {
   acceptTerms,
+  agreeToAi,
   CONSENT_KEY,
   hasAcceptedTerms,
+  hasAgreedToAi,
   markOpened,
   whenOpened,
 } from '@/lib/consent';
@@ -46,6 +49,50 @@ describe('accepting the terms', () => {
     }
     await acceptTerms();
     expect(await hasAcceptedTerms()).toBe(true);
+  });
+});
+
+describe('a guest who agrees to a summary', () => {
+  const languages = ['en', ...Object.keys(UI_ACCOUNT)];
+
+  it('is asked once, and still accepts the terms when signing in', async () => {
+    expect(await hasAgreedToAi()).toBe(false);
+    await agreeToAi();
+    expect(await hasAgreedToAi()).toBe(true);
+    expect(await hasAcceptedTerms()).toBe(false);
+  });
+
+  it('is not asked after accepting the terms, and nothing more is stored', async () => {
+    await acceptTerms();
+    expect(await hasAgreedToAi()).toBe(true);
+    const before = await fakeBrowser.storage.local.get();
+    await agreeToAi();
+    expect(await fakeBrowser.storage.local.get()).toEqual(before);
+  });
+
+  it('is anyone who is not signed in, but not on a server without accounts', () => {
+    expect(isGuest(undefined)).toBe(true);
+    expect(isGuest({ kind: 'signed-out' })).toBe(true);
+    expect(isGuest({ kind: 'off' })).toBe(false);
+    expect(isGuest({ kind: 'signed-in', token: 't' } as AccountState)).toBe(false);
+  });
+
+  it('reads in every language what is sent, with both links, and a button that says yes', () => {
+    expect(languages).toHaveLength(20);
+    for (const key of ['guestData', 'agreeAndSummarize'] as const) {
+      expect(new Set(languages.map((language) => uiText(language)[key])).size, key).toBe(20);
+    }
+    for (const language of languages) {
+      const { guestData, agreeAndSummarize, summarizeAll } = uiText(language);
+      const html = renderToStaticMarkup(createElement(LinkedText, { text: guestData }));
+      const links = [...html.matchAll(/<a href="([^"]*)" target="_blank"/g)].map(([, url]) => url);
+      expect(links, language).toEqual(['http://api.test/terms', 'http://api.test/privacy']);
+      const shown = html.replace(/<[^>]*>/g, '');
+      expect(shown, language).toMatch(/AI|IA|KI|ИИ|ШІ|yapay zeka|اصطناعي|مصنوعی/);
+      expect(shown.length, language).toBeLessThanOrEqual(190);
+      expect(agreeAndSummarize, language).not.toBe(summarizeAll);
+      expect(agreeAndSummarize.length, language).toBeLessThanOrEqual(32);
+    }
   });
 });
 

@@ -67,6 +67,11 @@ export async function countGuestSummary(): Promise<void> {
   await browser.storage.local.set({ [GUEST_KEY]: (await readGuestSummaries()) + 1 });
 }
 
+/** Whether nobody is signed in, also while the backend has not been asked yet. */
+export function isGuest(account: AccountState | undefined): boolean {
+  return account === undefined || account.kind === 'signed-out';
+}
+
 /** Not before the backend has said so, because Auto is on for everyone at first. */
 export function mayAutoSummarize(account: AccountState | undefined): boolean {
   if (account?.kind === 'off') return true;

@@ -121,6 +121,9 @@ export interface UiCopy {
   account: string;
   guestLeft: string;
   guestUsedUp: string;
+  /** Names the data and who gets it, as the Chrome Web Store asks. Shown above the button below. */
+  guestData: string;
+  agreeAndSummarize: string;
   signInTitle: string;
   summariesMonthly: string;
   questionsMonthly: string;
@@ -285,6 +288,9 @@ const EN: UiCopy = {
   account: 'Account',
   guestLeft: '{left} of {limit} free summaries left. No sign-in needed.',
   guestUsedUp: 'You have used your free summaries.',
+  guestData:
+    'To write the summary, this video’s link, title and comments go to our server and an AI service. [Terms](/terms) · [Privacy Policy](/privacy)',
+  agreeAndSummarize: 'Agree and summarize',
   signInTitle: 'Free with a Google account',
   summariesMonthly: 'AI summaries every month',
   questionsMonthly: 'questions every month',

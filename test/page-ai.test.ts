@@ -2,9 +2,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { answer, commentsIn, FakeAi, refuse } from '../backend/test/helpers';
 import background from '@/entrypoints/background';
+import { ACCOUNT_KEY, type AccountState } from '@/lib/account';
 import { readVideoChat, saveVideoChat, type ChatMessage } from '@/lib/chat-cache';
 import type { AiRun, YouTubeComment } from '@/lib/comments';
-import { hasAcceptedTerms } from '@/lib/consent';
+import { acceptTerms, agreeToAi } from '@/lib/consent';
 import { readNotes } from '@/lib/notes-cache';
 import { PageAi } from '@/lib/page-ai';
 import { findCachedSummary, readSummaryCache } from '@/lib/summary-cache';
@@ -52,8 +53,14 @@ let page: PageAi;
 
 beforeAll(() => ai.listen());
 afterAll(() => ai.close());
+const setAccount = (account: AccountState | undefined) =>
+  account
+    ? fakeBrowser.storage.local.set({ [ACCOUNT_KEY]: account })
+    : fakeBrowser.storage.local.remove(ACCOUNT_KEY);
 beforeEach(async () => {
   fakeBrowser.reset();
+  // The API below runs without accounts.
+  await setAccount({ kind: 'off' });
   connectMessages();
   background.main();
   vi.stubEnv('WXT_SUMMARY_API_URL', `${await ai.startApi({ dailyLimitPerClient: 5 })}/summarize`);
@@ -81,13 +88,34 @@ afterEach(() => {
 const cached = async (videoId: string) =>
   findCachedSummary(await readSummaryCache(), videoId, 'en')?.text;
 
-describe('people who were never asked anything', () => {
-  it('get summaries and answers', async () => {
+describe('comments of a guest', () => {
+  beforeEach(() => {
     video = { id: 'aaaaaaaaaaa', comments: listed(5) };
-    expect(await hasAcceptedTerms()).toBe(false);
+  });
+
+  it.each([
+    ['signed out', { kind: 'signed-out' } as const],
+    ['not known to the server yet', undefined],
+  ])('stay in the browser until they agreed, while %s', async (_, account) => {
+    await setAccount(account);
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    expect(await page.summarize(video.id, 'en')).toMatchObject({
+      ok: false,
+      error: 'The comments could not be summarized.',
+    });
+    expect((await page.answer(video.id, 'Why?', 'en')).ok).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(ai.prompts).toHaveLength(0);
+
+    await agreeToAi();
     expect((await page.summarize(video.id, 'en')).ok).toBe(true);
-    expect((await page.answer(video.id, 'Why?', 'en')).ok).toBe(true);
-    expect(ai.prompts).toHaveLength(2);
+    expect(ai.prompts).toHaveLength(1);
+  });
+
+  it('can be sent when they accepted the terms at an earlier sign-in', async () => {
+    await setAccount({ kind: 'signed-out' });
+    await acceptTerms();
+    expect((await page.summarize(video.id, 'en')).ok).toBe(true);
   });
 });
 

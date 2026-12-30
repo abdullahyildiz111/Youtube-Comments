@@ -449,7 +449,8 @@ p {
   accent-color: var(--red);
 }
 
-.sign-in-terms a {
+.sign-in-terms a,
+.guest-data a {
   color: inherit;
   text-underline-offset: 2px;
 }
