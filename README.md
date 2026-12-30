@@ -69,22 +69,32 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   them. Switching between the two is instant and refetches nothing.
 - Because both orders are requested, a video costs roughly twice as many
   top-level page requests as before. Replies are still fetched once.
-- Top-level comments are always listed. The ones YouTube's "Top" ranking leaves
-  out come after the ranked ones.
-- Reply continuations inherit the sort of the listing they were found on, so
-  the Top chain returns YouTube's moderated replies and the Newest chain
-  returns the same thread plus what YouTube keeps out of it. That difference
-  is where banned and held-for-review replies live. On one sampled thread
-  YouTube reported 27 replies under Top and 31 under Newest, and the four
-  extras were exactly the hidden ones.
-- **Show spam** is off at first. Those extra replies are then left out of the
-  list, the search, the exports and what the AI reads, so that each thread has
-  as many replies as the reply button on the page says. If the Top chain
-  stopped short of that number, other replies fill it up.
-- Replies are only left out once the full thread has loaded. A thread that was
-  cut off is left whole rather than guessing.
-- What counts as spam is YouTube's judgement, not the extension's. The set also
-  contains ordinary replies with no likes, so it is not a perfect classifier.
+- YouTube's two views hold different comments. **Newest** has all of them, as
+  many as the total above the comments says. **Top** is a selection: YouTube
+  leaves spam out of it, and also many ordinary comments that nobody liked or
+  answered. It closes that list with "Top is selected, so you'll see featured
+  comments". The same goes for replies, because reply continuations inherit
+  the sort of the listing they were found on.
+- **Show spam** is off at first, and the extension then lists what the YouTube
+  page shows. Sorted by Top, that is only the threads YouTube's Top view has,
+  each with as many replies as the reply button on the page says. If the Top
+  chain stopped short of that number, other replies fill it up. Switched on,
+  everything that was loaded is listed, and the comments Top leaves out come
+  after the ranked ones.
+- Sorted by **Newest**, YouTube itself shows everything, spam included, so
+  nothing is hidden and the switch is locked. Choosing Newest is the way to see
+  the latest comments without the ones Top leaves out going missing.
+- The list, the counts, the search, the exports and what the AI reads always
+  hold the same comments. The popup says how many are hidden.
+- On a video with many comments that can be most of them. One with 5,098 has
+  1,664 in YouTube's Top view, so 3,434 are hidden while Show spam is off.
+- Nothing is hidden unless the crawl has read YouTube's Top view to its end and
+  every thread in it has arrived. Otherwise a comment missing from Top could be
+  one that was never reached, so everything is listed and the switch is locked.
+  Replies also need the rest of the load to have worked. A thread that was cut
+  off is left whole rather than guessing.
+- What counts as spam is YouTube's judgement, not the extension's, so it is not
+  a perfect classifier.
 - Pinned comments show YouTube's own wording ("Pinned by @channel"), and
   verified authors, channel-owner authors and creator hearts are marked. None
   of these arrive on the comment record itself: pinning is sent on the
