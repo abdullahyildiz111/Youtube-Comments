@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountMessage, AccountState, AccountStatus } from '@/lib/account';
 import { fill, useUiText, type UiCopy } from '@/lib/ui-text';
 import { AccountIcon } from './icons';
-import { GoogleSignIn } from './SignIn';
+import { GoogleSignIn, type SignInProps } from './SignIn';
 
 interface AccountPanelProps {
   busy: boolean;
@@ -13,7 +13,8 @@ interface AccountPanelProps {
 interface AccountMenuProps extends AccountPanelProps {
   /** Unknown until the server has answered. The switches do not wait for it. */
   account: AccountState | undefined;
-  /** The switches below the account, which work without one. */
+  signIn: SignInProps;
+  /** The switches above the account, which work without one. */
   children: ReactNode;
 }
 
@@ -47,7 +48,7 @@ export function resetNote(status: AccountStatus, copy: UiCopy, language: string)
   });
 }
 
-function SignedOutPanel({ busy, error, onAction }: AccountPanelProps) {
+function SignedOutPanel({ signIn }: { signIn: SignInProps }) {
   const { copy } = useUiText();
   return (
     <>
@@ -62,7 +63,7 @@ function SignedOutPanel({ busy, error, onAction }: AccountPanelProps) {
           <dd>{copy.questionsMonthly}</dd>
         </div>
       </dl>
-      <GoogleSignIn busy={busy} error={error} onSignIn={() => onAction('sign-in')} />
+      <GoogleSignIn {...signIn} />
     </>
   );
 }
@@ -172,12 +173,14 @@ function SignedInPanel({
 
 export function AccountPopover({
   account,
+  signIn,
   children,
   onSignOut,
   ...panel
 }: AccountMenuProps & { onSignOut?: () => void }) {
   return (
     <div className="popover account-menu">
+      <div className="account-settings">{children}</div>
       {account?.kind === 'signed-in' && (
         <SignedInPanel
           {...panel}
@@ -188,8 +191,7 @@ export function AccountPopover({
           }}
         />
       )}
-      {account?.kind === 'signed-out' && <SignedOutPanel {...panel} />}
-      <div className="account-settings">{children}</div>
+      {account?.kind === 'signed-out' && <SignedOutPanel signIn={signIn} />}
     </div>
   );
 }

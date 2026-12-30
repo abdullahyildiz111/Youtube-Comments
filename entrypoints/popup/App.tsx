@@ -44,6 +44,7 @@ import {
   type AccountReply,
   type AccountState,
 } from '@/lib/account';
+import { acceptTerms, CONSENT_KEY, hasAcceptedTerms } from '@/lib/consent';
 import { languageLabel, REPLY_LANGUAGES } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
@@ -922,6 +923,8 @@ function App() {
   const [account, setAccount] = useState<AccountState>();
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [agrees, setAgrees] = useState(false);
   const autoAllowed = mayAutoSummarize(account);
   const autoSummarize = autoSwitchedOn && autoAllowed;
   const signedOut = account?.kind === 'signed-out';
@@ -1028,6 +1031,7 @@ function App() {
       setReplyLanguage(language);
     });
     void readAccount().then(setAccount);
+    void hasAcceptedTerms().then(setAcceptedTerms);
     void readGuestSummaries().then(setGuestUsed);
     const refreshAccount = () => void sendAccountAction('refresh');
     refreshAccount();
@@ -1092,6 +1096,8 @@ function App() {
       if (ACCOUNT_KEY in changes) {
         setAccount(changes[ACCOUNT_KEY]?.newValue as AccountState | undefined);
       }
+
+      if (CONSENT_KEY in changes) void hasAcceptedTerms().then(setAcceptedTerms);
 
       if (GUEST_KEY in changes) void readGuestSummaries().then(setGuestUsed);
 
@@ -1313,6 +1319,8 @@ function App() {
   const runAccountAction = async (action: AccountMessage['action']) => {
     setAccountBusy(true);
     setAccountError(null);
+    // The button only works with a tick in the checkbox, or once they had accepted.
+    if (action === 'sign-in') await acceptTerms();
     const reply = await sendAccountAction(action);
     setAccountBusy(false);
     if (reply.error) setAccountError(localizeMessage(reply.error, copy));
@@ -1903,6 +1911,9 @@ function App() {
   const signIn = {
     busy: accountBusy,
     error: accountError,
+    askToAgree: !acceptedTerms,
+    agrees,
+    onAgree: setAgrees,
     onSignIn: () => void runAccountAction('sign-in'),
   };
   const asksToSignIn =
@@ -2016,6 +2027,7 @@ function App() {
           account={account}
           busy={accountBusy}
           error={accountError}
+          signIn={signIn}
           onAction={(action) => void runAccountAction(action)}
         >
           <AutoToggle
