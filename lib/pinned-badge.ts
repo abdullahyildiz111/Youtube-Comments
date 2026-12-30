@@ -12,6 +12,12 @@ const HIDDEN_SELECTOR = '[hidden], [style*="display: none"], [style*="display:no
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
+/** Whether YouTube shows this part of a comment, however hidden the comment itself may be. */
+export function isShownIn(comment: Element, part: Element): boolean {
+  const hidden = part.closest(HIDDEN_SELECTOR);
+  return !hidden || hidden === comment || !comment.contains(hidden);
+}
+
 function visibleText(node: Node): string {
   if (node.nodeType === TEXT_NODE) return node.textContent ?? '';
   if (node.nodeType !== ELEMENT_NODE || (node as Element).matches(HIDDEN_SELECTOR)) return '';
@@ -21,8 +27,7 @@ function visibleText(node: Node): string {
 /** YouTube's own wording on a pinned comment, e.g. "Pinned by @RickAstleyYT". Null for the others. */
 export function readPinnedLabel(comment: Element): string | null {
   for (const badge of comment.querySelectorAll(BADGE_SELECTOR)) {
-    const hidden = badge.closest(HIDDEN_SELECTOR);
-    if (hidden && hidden !== comment && comment.contains(hidden)) continue;
+    if (!isShownIn(comment, badge)) continue;
     const label = visibleText(badge).replace(/\s+/g, ' ').trim();
     if (label) return label;
   }

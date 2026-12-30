@@ -37,6 +37,7 @@ import {
 } from '@/lib/innertube-comments';
 import { getCloudSummaryErrorMessage } from '@/lib/cloud-summarizer';
 import { PageAi, type CapturedVideo } from '@/lib/page-ai';
+import { isChannelOwner, isCreatorHearted, isVerified } from '@/lib/comment-badges';
 import { readPinnedLabel } from '@/lib/pinned-badge';
 import { isReplyLanguageCode } from '@/lib/languages';
 import { ACCOUNT_KEY } from '@/lib/account';
@@ -455,17 +456,9 @@ export default defineContentScript({
         ),
         isPinned: pinnedLabel !== null,
         pinnedLabel,
-        isCreatorHearted: Boolean(
-          renderer.querySelector('#creator-heart, ytd-creator-heart-renderer'),
-        ),
-        isVerified: Boolean(
-          renderer.querySelector(
-            '#author-text ytd-badge-supported-renderer, .badge-style-type-verified, [aria-label="Verified"]',
-          ),
-        ),
-        isChannelOwner:
-          renderer.hasAttribute('author-is-uploader') ||
-          Boolean(renderer.querySelector('#author-comment-badge')),
+        isCreatorHearted: isCreatorHearted(renderer),
+        isVerified: isVerified(renderer),
+        isChannelOwner: isChannelOwner(renderer),
         // The page is already showing YouTube's order, so its own layout is
         // the ranking until the full thread is fetched.
         topRank: rank.order === 'top' ? rank.root : null,
