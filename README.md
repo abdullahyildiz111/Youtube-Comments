@@ -142,9 +142,10 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   one.
 - The AI keys live only on the VPS as Coolify environment variables. They are
   never bundled into the extension.
-- The API validates request sizes, limits each IP or account, stops calling the
-  AI at a daily cap and at a monthly budget, refuses requests made by websites,
-  and treats comments as untrusted content.
+- The API validates request sizes, limits each IP or account, caps what the AI may
+  cost for each paid account, refuses requests made by websites, and treats
+  comments as untrusted content. It can also stop calling the AI at a daily cap
+  and a monthly budget for the whole service.
 - Google may use what is sent through Gemini's free tier to improve its products,
   and people may read it. The privacy policy rules that out, so switch on billing
   before others use the extension. Google's terms demand that too for people in
@@ -175,23 +176,28 @@ GEMINI_API_KEY=your_key_here
 GEMINI_MODEL=gemini-3.5-flash-lite
 RATE_LIMIT_PER_MINUTE=5
 DAILY_LIMIT_PER_IP=50
-DAILY_AI_CALL_LIMIT=500
-MONTHLY_AI_BUDGET_USD=5
 AI_REQUEST_GAP_MS=4000
 ```
 
-   `MONTHLY_AI_BUDGET_USD` is the spending cap. The service adds up what each
-   AI call costs, and stops for the rest of the UTC month when the next call
-   could pass the budget. With `gemini-3.5-flash-lite`, 1,000 comments cost about
-   $0.01, and 40,000 about $0.50. The most a whole summary could cost is set aside
-   before it starts, about twice that, so a long thread is refused when less is
-   left. The prices are those of that model: with another Gemini model, set
-   `AI_INPUT_PRICE` and `AI_OUTPUT_PRICE` (US dollars per million tokens) too.
+   Nothing limits what the whole service may spend unless you ask for it. Two
+   optional safety switches do that. Both are off when missing or `0`:
 
-   `DAILY_AI_CALL_LIMIT` is the most AI calls per UTC day, for everyone
-   together. A summary of 40,000 comments takes 20 to 40 of them, depending on
-   the language. The limit is counted in memory, so a restart starts it again. So
-   is the monthly budget, unless accounts are on (see below).
+   - `MONTHLY_AI_BUDGET_USD` is what the AI may cost per UTC month, for everyone
+     together. The service adds up what each AI call costs, and stops for the rest
+     of the month when the next call could pass the budget.
+   - `DAILY_AI_CALL_LIMIT` is the most AI calls per UTC day, for everyone together.
+     A summary of 40,000 comments takes 20 to 40 of them, depending on the
+     language. It is counted in memory, so a restart starts it again. So is the
+     monthly budget, unless accounts are on (see below).
+
+   The log says at the start which limits apply. Also set a spending limit at the
+   AI service itself: that one holds whatever happens here.
+
+   With `gemini-3.5-flash-lite`, 1,000 comments cost about $0.01, and 40,000 about
+   $0.50. The most a whole summary could cost is set aside before it starts, about
+   twice that, so a long thread is refused when less is left. The prices are those
+   of that model: with another Gemini model, set `AI_INPUT_PRICE` and
+   `AI_OUTPUT_PRICE` (US dollars per million tokens) too.
 
    `AI_MAX_CONCURRENT` is how many AI calls run at the same time, 4 by default. A
    higher number makes long threads faster, as far as the AI service allows it.
@@ -233,9 +239,9 @@ AI_OUTPUT_PRICE=0.75
 ```
 
 - With OpenRouter, the two prices are the most you accept. Companies that charge
-  more are not used, and the budget counts what OpenRouter says a call did cost.
-  Set them close to the real price: the budget sets this much aside for each
-  call, and counts it for a call that was cut off.
+  more are not used, and the budgets count what OpenRouter says a call did cost.
+  Set them close to the real price: the budgets set this much aside for each
+  call, and count it for a call that was cut off.
 - `AI_CHUNK_TOKENS` is the most comments one AI call reads, in tokens: 150,000 by
   default and at least 30,000. It has to be clearly less than what the model reads
   at once. It assumes 2 bytes per token, the worst case, so most calls have about
@@ -270,10 +276,24 @@ gets a monthly allowance, counted by the API:
 | Plan | Allowance per calendar month (UTC) |
 | --- | --- |
 | Free | 3 summaries and 5 questions, no Auto |
-| Paid | 200 summaries and questions together, Auto included |
+| Paid | 5,000 summaries and questions together, Auto included, and at most $100 of AI cost |
 
-The numbers are in `backend/src/plans.ts`. Failed requests are given back.
-Loading, sorting, searching and exporting comments need no account.
+Failed requests are given back. Loading, sorting, searching and exporting comments
+need no account.
+
+Both limits of the paid plan are safety nets, and each account has its own:
+
+- `PAID_MONTHLY_ACTIONS` is how many summaries and questions it has, 5000 by
+  default.
+- `PAID_MONTHLY_AI_USD` is what the AI may cost for it, 100 US dollars by default.
+  The most a summary or an answer could cost is set aside before it starts, and
+  what was not needed is given back. When too little is left, the API answers 402
+  with the code `COST_LIMIT`, the popup says so, and no action is counted. The
+  cost is in `ai_usage`, in millionths of a dollar (`micro_usd`).
+
+For these two, `0` does not mean "no limit" but the default. The website and the
+popup show the numbers that are set. Those of the free plan are in
+`backend/src/plans.ts`.
 
 The extension counts the 3 summaries people try without an account. Anyone can
 reset that count, so the API has its own limits for these requests:
@@ -281,9 +301,9 @@ reset that count, so the API has its own limits for these requests:
 - `GUEST_SUMMARIES_PER_IP` per address and month, 10 by default because
   households and offices share one address. `0` makes everyone sign in first.
   Counted in memory, so a restart starts it again.
-- At most half of `DAILY_AI_CALL_LIMIT` and of the monthly budget. The rest is
-  kept for people with an account. Somebody whose thread does not fit into what is
-  left of that half is asked to sign in.
+- At most half of `DAILY_AI_CALL_LIMIT` and of `MONTHLY_AI_BUDGET_USD`, if they are
+  set. The rest is kept for people with an account. Somebody whose thread does not
+  fit into what is left of that half is asked to sign in.
 
 The extension only talks to the API. The API keeps everything in PocketBase
 (tested with 0.43.3) and, when it starts, creates the collections it needs and

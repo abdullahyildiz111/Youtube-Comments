@@ -70,6 +70,9 @@ export function addSite(app: Hono, config: AppConfig): void {
     freeSummaries: String(FREE_LIMITS.summaries),
     freeQuestions: String(FREE_LIMITS.questions),
     paidActions: config.paidMonthlyActions.toLocaleString('en-US'),
+    paidAiCost: config.paidMonthlyAiUsd
+      .toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+      .replace(/\.00$/, ''),
     clientToken: config.paddleClientToken,
     environment: config.paddleClientToken.startsWith('live_') ? 'production' : 'sandbox',
     storeUrl: config.storeUrl,

@@ -186,7 +186,7 @@
       <p class="price">{{price}} <span>a month</span></p>
       <ul>
         <li>Everything in Free</li>
-        <li>{{paidActions}} AI actions a month: each summary or question is one</li>
+        <li>{{paidActions}} AI actions a month: each summary or question is one. A <a href="#plan-limits">limit on AI costs</a> applies too</li>
         <li>Automatic summaries when you open a video, which count too</li>
       </ul>
     </article>
@@ -220,6 +220,15 @@
     <details>
       <summary>Can the AI be wrong?</summary>
       <p>Yes. It can miss or misread things, so check the comments themselves before you rely on it.</p>
+    </details>
+    <details id="plan-limits">
+      <summary>Does the paid plan have limits?</summary>
+      <p>
+        Two: {{paidActions}} AI actions a month, and at most {{paidAiCost}} a month in AI costs for one
+        account. A long comment section costs more than a short one, so summarizing many very long ones can
+        reach the second limit first. You pay nothing extra. The extension tells you when you reach a limit,
+        and both start again on the first of the month (UTC).
+      </p>
     </details>
     <details>
       <summary>How do I cancel?</summary>
