@@ -10,7 +10,7 @@ import {
   type Usage,
 } from './plans.js';
 import type { SpendStore } from './budget.js';
-import type { SubscriptionChange } from './paddle.js';
+import { hasEnded, type Provider, type SubscriptionChange } from './polar.js';
 import { PocketBaseError, type PocketBase } from './pocketbase.js';
 import { prepareDatabase } from './schema.js';
 import { OWNER_EMAIL_HASH, isOwnerEmail } from './owner.js';
@@ -45,15 +45,31 @@ export interface AccountStatus {
 export interface Subscription {
   id: string;
   paid_until: string;
+  /** Missing for a plan that was given by hand. */
+  provider?: Provider | '';
   provider_id?: string;
-  customer_id?: string;
   status?: string;
+  subscribed_at?: string;
   event_at?: string;
 }
 
-/** Whether Paddle may still charge for it. */
+/** Whether Polar may still charge for it. */
 export function isRunning(subscription: Subscription | null): subscription is Subscription {
-  return Boolean(subscription?.provider_id) && subscription?.status !== 'canceled';
+  return Boolean(subscription?.provider_id) && !hasEnded(subscription?.status);
+}
+
+/** Whether a message says something new about the subscription of a person. */
+function isNews(change: SubscriptionChange, known: Subscription | null): boolean {
+  if (!known?.provider_id) return true;
+  const knownAt = Date.parse(known.event_at ?? '') || 0;
+  const at = change.at.getTime();
+  if (known.provider_id === change.subscriptionId) {
+    // Several messages can share a moment. The end is final, so it wins.
+    return at > knownAt || (at === knownAt && !hasEnded(known.status));
+  }
+  // Polar allows one subscription at a time, so a later one means the earlier one is over.
+  if (change.createdAt.getTime() > (Date.parse(known.subscribed_at ?? '') || 0)) return true;
+  return at > knownAt && !isRunning(known);
 }
 
 function planOf(subscription: Subscription | null): PlanName {
@@ -95,7 +111,8 @@ export class Accounts {
   constructor(
     private readonly pocketBase: PocketBase,
     private readonly paidActions: number,
-    private readonly sellsPlans = false,
+    /** Who sells the paid plan. Null while it is not for sale. */
+    private readonly provider: Provider | null = null,
     private readonly ownerEmailHash = OWNER_EMAIL_HASH,
   ) {
     this.limits = { free: FREE_LIMITS, paid: { total: paidActions } };
@@ -253,37 +270,35 @@ export class Accounts {
     };
   }
 
-  /** Stores what Paddle reported, unless something newer is already known. */
+  /** Stores what Polar reported, unless something newer is already known. */
   saveSubscription(change: SubscriptionChange): Promise<void> {
     return this.inLine(change.userId, async () => {
       const user = await this.pocketBase.find(`collections/users/records/${change.userId}`);
       if (!user) {
-        // Deleting an account cancels its subscription, and that is reported too.
-        if (change.status === 'canceled') return;
-        console.error(`Subscription ${change.subscriptionId} belongs to a deleted account. Cancel it in Paddle.`);
+        // Deleting an account ends its subscription, and that is reported too.
+        if (hasEnded(change.status)) return;
+        console.error(`Subscription ${change.subscriptionId} belongs to a deleted account. Cancel it in Polar.`);
         return;
       }
 
-      const current = await this.subscription(change.userId);
-      if (current?.provider_id === change.subscriptionId) {
-        if (Date.parse(current.event_at ?? '') > change.at.getTime()) return;
-      } else if (isRunning(current)) {
-        // An earlier subscription ended after a new one began.
-        if (change.status !== 'active' && change.status !== 'trialing') return;
+      const record = await this.subscriptionRecord(change.userId);
+      const known = this.counts(record) ? record : null;
+      if (!isNews(change, known)) return;
+      if (isRunning(known) && known.provider_id !== change.subscriptionId && !hasEnded(change.status)) {
         console.error(
-          `One person pays twice: ${current.provider_id} and ${change.subscriptionId}. Refund and cancel one in Paddle.`,
+          `One person may pay twice: ${known.provider_id} and ${change.subscriptionId}. If both are active in Polar, refund and cancel one.`,
         );
       }
       await saveRecord(
         this.pocketBase,
         'subscriptions',
-        current?.id ?? recordId('subscription', change.userId),
+        record?.id ?? recordId('subscription', change.userId),
         {
           paid_until: change.paidUntil.toISOString(),
-          provider: 'paddle',
+          provider: this.provider,
           provider_id: change.subscriptionId,
-          customer_id: change.customerId,
           status: change.status,
+          subscribed_at: change.createdAt.toISOString(),
           event_at: change.at.toISOString(),
         },
         { user: change.userId },
@@ -299,6 +314,16 @@ export class Accounts {
   }
 
   async subscription(userId: string): Promise<Subscription | null> {
+    const record = await this.subscriptionRecord(userId);
+    return this.counts(record) ? record : null;
+  }
+
+  /** Anyone can buy with a test card in the sandbox, so that ends when real sales begin. */
+  private counts(record: Subscription | null): boolean {
+    return record?.provider !== 'polar-sandbox' || this.provider === 'polar-sandbox';
+  }
+
+  private async subscriptionRecord(userId: string): Promise<Subscription | null> {
     const query = new URLSearchParams({
       filter: `user = "${userId.replace(/[^a-zA-Z0-9_-]/g, '')}"`,
       perPage: '1',
@@ -327,7 +352,7 @@ export class Accounts {
         unlimited: true,
       };
       // An existing subscription can still be managed or cancelled.
-      if (this.sellsPlans && isRunning(subscription)) status.billing = 'manage';
+      if (this.provider && isRunning(subscription)) status.billing = 'manage';
       return status;
     }
     const plan = planOf(subscription);
@@ -338,8 +363,8 @@ export class Accounts {
       limits: this.limits[plan],
       resetsAt: nextMonth(),
     };
-    if (this.sellsPlans && isRunning(subscription)) status.billing = 'manage';
-    else if (this.sellsPlans && plan === 'free') {
+    if (this.provider && isRunning(subscription)) status.billing = 'manage';
+    else if (this.provider && plan === 'free') {
       status.billing = 'buy';
       status.paidActions = this.paidActions;
     }

@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
-import { missingKeyMessage, missingPaddleSettings, readConfig } from './config.js';
+import { missingKeyMessage, missingPolarSettings, readConfig } from './config.js';
 import { loadLocalEnv } from './env.js';
 
 loadLocalEnv();
@@ -33,9 +33,11 @@ serve(
     if (Boolean(config.pocketBaseUrl) !== Boolean(config.pocketBaseToken)) {
       console.warn('Accounts are off: POCKETBASE_URL and POCKETBASE_TOKEN are both needed.');
     }
-    const missing = missingPaddleSettings(config);
-    if (config.paddleApiKey && missing.length > 0) {
+    const missing = missingPolarSettings(config);
+    if (config.polarAccessToken && missing.length > 0) {
       console.warn(`Nobody can buy a plan yet. Missing: ${missing.join(', ')}.`);
+    } else if (missing.length === 0 && config.polarEnvironment === 'sandbox') {
+      console.warn('Polar runs in its sandbox: anyone can get the paid plan with a test card.');
     }
     if (!config.sellerName || !config.supportEmail) {
       console.warn('The website is off: SELLER_NAME and SUPPORT_EMAIL are both needed.');

@@ -9,12 +9,12 @@ import { AiGate } from './ai-gate.js';
 import { BodyReader, MAX_BODY_BYTES } from './body.js';
 import { AccountBudgets, MonthlyBudget, pocketBaseSpendStore } from './budget.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
-import { missingKeyMessage, missingPaddleSettings, type AppConfig } from './config.js';
+import { missingKeyMessage, missingPolarSettings, type AppConfig } from './config.js';
 import { AiError } from './errors.js';
 import { MinuteLimiter, UsageCounter } from './limits.js';
-import { Paddle, PaddleError } from './paddle.js';
 import type { ActionKind } from './plans.js';
 import { PocketBase } from './pocketbase.js';
+import { Polar, PolarError } from './polar.js';
 import { PROGRESS_TYPE, streamProgress, type Outcome } from './progress.js';
 import type { ThreadRequest } from './prompts.js';
 import { planReading, readThread, type ReadingPlan } from './reading.js';
@@ -153,17 +153,19 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
     config.pocketBaseUrl && config.pocketBaseToken
       ? new PocketBase(config.pocketBaseUrl, config.pocketBaseToken)
       : null;
-  const paddle =
-    pocketBase && missingPaddleSettings(config).length === 0
-      ? new Paddle({
-          apiKey: config.paddleApiKey,
-          apiBase: config.paddleApiBase,
-          webhookSecret: config.paddleWebhookSecret,
-          priceId: config.paddlePriceId,
+  const polar =
+    pocketBase && missingPolarSettings(config).length === 0
+      ? new Polar({
+          accessToken: config.polarAccessToken,
+          apiBase: config.polarApiBase,
+          webhookSecret: config.polarWebhookSecret,
+          productId: config.polarProductId,
         })
       : null;
+  const provider = config.polarEnvironment === 'sandbox' ? 'polar-sandbox' : 'polar';
   const accounts =
-    pocketBase && new Accounts(pocketBase, config.paidMonthlyActions, paddle !== null, ownerEmailHash);
+    pocketBase &&
+    new Accounts(pocketBase, config.paidMonthlyActions, polar && provider, ownerEmailHash);
   const accountBudgets =
     accounts &&
     new AccountBudgets(config.paidMonthlyAiUsd * 1_000_000, (userId) => accounts.spendStore(userId));
@@ -332,8 +334,8 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
     const subscription = await accounts.subscription(user.id);
     if (isRunning(subscription)) {
       try {
-        if (!paddle) throw new PaddleError(0, 'Paddle is not set up.');
-        await paddle.cancelNow(subscription.provider_id!);
+        if (!polar) throw new PolarError(0, 'Polar is not set up.');
+        await polar.revoke(subscription.provider_id!);
       } catch (error) {
         // Never delete the account of someone who would go on paying.
         console.error('A subscription could not be cancelled', error);
@@ -343,23 +345,27 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
         );
       }
     }
+    // Nobody is charged any more, so a problem at Polar does not have to stop this.
+    await polar?.deleteCustomer(user.id).catch((error: unknown) => {
+      console.error(`Delete the customer with the external ID ${user.id} in Polar`, error);
+    });
     await accounts.deleteUser(user);
     return context.json({ ok: true });
   });
 
-  /** Answers with the address of a page at Paddle. */
+  /** Answers with the address of a page at Polar. */
   function billingRoute(
     path: string,
-    findUrl: (paddle: Paddle, user: User, accounts: Accounts) => Promise<string | null>,
+    findUrl: (polar: Polar, user: User, accounts: Accounts) => Promise<string | null>,
   ): void {
     memberRoute('POST', path, async (context, { user }, accounts) => {
-      if (!paddle) return context.json({ error: 'Not found.' }, 404);
+      if (!polar) return context.json({ error: 'Not found.' }, 404);
       try {
-        const url = await findUrl(paddle, user, accounts);
+        const url = await findUrl(polar, user, accounts);
         return url ? context.json({ url }) : context.json({ error: 'Not found.' }, 404);
       } catch (error) {
-        if (!(error instanceof PaddleError)) throw error;
-        console.error('Paddle request failed', error);
+        if (!(error instanceof PolarError)) throw error;
+        console.error('Polar request failed', error);
         return context.json(
           { error: 'Payments are unavailable right now. Please try again shortly.' },
           502,
@@ -368,40 +374,40 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
     });
   }
 
-  billingRoute('/billing/checkout', async (paddle, user, accounts) => {
-    const current = await accounts.subscription(user.id);
+  billingRoute('/billing/checkout', async (polar, user, accounts) => {
     // Nobody should pay twice for the same plan.
-    if (isRunning(current)) {
-      return paddle.createPortalSession(current.customer_id!, current.provider_id!);
+    if (isRunning(await accounts.subscription(user.id))) {
+      return polar.createPortalSession(user.id, config.siteUrl);
     }
     // The owner has everything already.
     if (await accounts.isUnlimited(user)) return null;
-    return paddle.createCheckout(user.id, `${config.siteUrl}/checkout`);
+    return polar.createCheckout(user, config.siteUrl);
   });
 
-  billingRoute('/billing/portal', async (paddle, user, accounts) => {
+  billingRoute('/billing/portal', async (polar, user, accounts) => {
     const current = await accounts.subscription(user.id);
-    return current?.customer_id
-      ? paddle.createPortalSession(current.customer_id, current.provider_id!)
-      : null;
+    return current?.provider_id ? polar.createPortalSession(user.id, config.siteUrl) : null;
   });
 
-  // Paddle calls this. It repeats a message until the answer is 200.
+  // Polar calls this. It repeats a message up to ten times, until the answer is 200.
   app.post('/billing/webhook', bodyLimit({ maxSize: 200_000 }), async (context) => {
-    if (!paddle || !accounts) return context.json({ error: 'Not found.' }, 404);
+    if (!polar || !accounts) return context.json({ error: 'Not found.' }, 404);
     const rawBody = await context.req.text();
-    if (!paddle.isSigned(rawBody, context.req.header('Paddle-Signature') ?? '')) {
-      return context.json({ error: 'Unauthorized.' }, 401);
-    }
+    const signed = polar.isSigned(rawBody, {
+      id: context.req.header('webhook-id') ?? '',
+      timestamp: context.req.header('webhook-timestamp') ?? '',
+      signature: context.req.header('webhook-signature') ?? '',
+    });
+    if (!signed) return context.json({ error: 'Unauthorized.' }, 403);
     try {
-      const change = paddle.readChange(rawBody);
+      const change = polar.readChange(rawBody);
       if (change) {
         await accounts.ready();
         await accounts.saveSubscription(change);
       }
       return context.json({ ok: true });
     } catch (error) {
-      console.error('A message from Paddle could not be handled', error);
+      console.error('A message from Polar could not be handled', error);
       return context.json({ error: 'Please send this again.' }, 500);
     }
   });

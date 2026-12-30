@@ -10,32 +10,17 @@ import { createApp } from '../src/app.js';
 import { readConfig, type AppConfig } from '../src/config.js';
 import { OWNER_EMAIL_HASH, isOwnerEmail } from '../src/owner.js';
 import { monthKey } from '../src/plans.js';
+import { FakePocketBase, FakePolar, sign, subscriptionEvent, type News } from './fakes.js';
 
 const OWNER = 'owner@example.com';
 const hash = (email: string) => createHash('sha256').update(email).digest('hex');
 const thread = { videoId: 'dQw4w9WgXcQ', videoTitle: 'Test', comments: [{ text: 'Nice', isReply: false }] };
 
-interface FakeUser {
-  id: string;
-  collectionId: string;
-  email: string;
-  verified: boolean;
-}
-
 describe('the unlimited owner account', () => {
-  let pb: Server;
   let ai: Server;
-  let pbUrl = '';
   let aiUrl = '';
-  let users = new Map<string, FakeUser>();
-  let links: Array<{ recordRef: string; collectionRef: string; provider: string; providerId: string }> = [];
-  let data = new Map<string, Map<string, Record<string, any>>>();
-  let failLinks = false;
-
-  const table = (name: string) => {
-    if (!data.has(name)) data.set(name, new Map());
-    return data.get(name)!;
-  };
+  const pb = new FakePocketBase();
+  const polar = new FakePolar();
 
   async function listen(server: Server): Promise<string> {
     server.listen(0, '127.0.0.1');
@@ -44,77 +29,6 @@ describe('the unlimited owner account', () => {
   }
 
   before(async () => {
-    pb = createServer(async (request, response) => {
-      let raw = '';
-      for await (const chunk of request) raw += chunk;
-      const body = raw ? JSON.parse(raw) : {};
-      const url = new URL(request.url ?? '/', 'http://localhost');
-      const path = url.pathname.replace(/^\/api\//, '');
-      const reply = (status: number, value: unknown = {}) => {
-        response.statusCode = status;
-        response.setHeader('Content-Type', 'application/json');
-        response.end(JSON.stringify(value));
-      };
-      const authorization = request.headers.authorization ?? '';
-
-      if (path === 'collections/users') {
-        return reply(200, {
-          id: 'users',
-          createRule: '@request.context = "oauth2"',
-          listRule: null,
-          viewRule: null,
-          updateRule: null,
-          deleteRule: null,
-          passwordAuth: { enabled: false },
-          authAlert: { enabled: false },
-        });
-      }
-      if (path === 'settings') return reply(200, { backups: { cron: '0 3 * * *' } });
-      if (path === 'collections/users/auth-refresh') {
-        const user = users.get(authorization);
-        return user ? reply(200, { token: user.id, record: user }) : reply(401);
-      }
-      if (path === 'collections/users/auth-with-oauth2') {
-        const user = users.get(body.code);
-        return user ? reply(200, { token: user.id, record: user }) : reply(400);
-      }
-
-      if (path === 'collections/_externalAuths/records') {
-        if (failLinks) return reply(500);
-        return reply(200, { items: links });
-      }
-
-      const collection = /^collections\/([^/]+)$/.exec(path);
-      if (collection) {
-        // Every field is already there for this fake database.
-        return reply(200, { fields: fields[collection[1]!] ?? [] });
-      }
-      const records = /^collections\/([^/]+)\/records(?:\/([^/]+))?$/.exec(path);
-      if (records) {
-        const name = records[1]!;
-        const id = records[2];
-        if (name === 'users' && id) {
-          const user = users.get(id);
-          return user ? reply(200, user) : reply(404);
-        }
-        const rows = table(name);
-        if (request.method === 'GET' && !id) {
-          const filter = url.searchParams.get('filter') ?? '';
-          const who = /user = "([^"]*)"/.exec(filter)?.[1];
-          return reply(200, { items: [...rows.values()].filter((row) => !who || row.user === who) });
-        }
-        if (request.method === 'POST') {
-          rows.set(body.id, { ...body });
-          return reply(200, body);
-        }
-        if (id && rows.has(id)) {
-          if (request.method === 'PATCH') Object.assign(rows.get(id)!, body);
-          return reply(200, rows.get(id));
-        }
-        return reply(404);
-      }
-      return reply(404);
-    });
     ai = createServer((request, response) => {
       request.resume();
       request.on('end', () => {
@@ -127,39 +41,19 @@ describe('the unlimited owner account', () => {
         );
       });
     });
-    pbUrl = await listen(pb);
+    await Promise.all([pb.listen(), polar.listen()]);
     aiUrl = await listen(ai);
   });
 
-  const names = {
-    subscriptions: ['user', 'paid_until', 'provider', 'provider_id', 'customer_id', 'status', 'event_at'],
-    ai_usage: ['user', 'month', 'summaries', 'questions', 'micro_usd'],
-    ai_spend: ['month', 'micro_usd'],
-  } as Record<string, string[]>;
-  const fields: Record<string, Array<{ name: string }>> = Object.fromEntries(
-    Object.entries(names).map(([key, value]) => [
-      key,
-      [...value, 'created', 'updated'].map((name) => ({ name })),
-    ]),
-  );
-
   after(() => {
-    pb?.close();
+    pb.close();
+    polar.close();
     ai?.close();
   });
 
-  function add(id: string, email: string, verified = true, provider: string | null = 'google'): FakeUser {
-    const user = { id, collectionId: 'users', email, verified };
-    users.set(id, user);
-    if (provider) links.push({ recordRef: id, collectionRef: 'users', provider, providerId: `google-${id}` });
-    return user;
-  }
-
   beforeEach(() => {
-    users = new Map();
-    links = [];
-    data = new Map();
-    failLinks = false;
+    pb.reset();
+    polar.reset();
   });
 
   function api(overrides: Partial<AppConfig> = {}, owner: string | null = hash(OWNER)) {
@@ -170,18 +64,25 @@ describe('the unlimited owner account', () => {
         aiRequestGapMs: 0,
         aiRetryDelayMs: 1,
         rateLimitPerMinute: 1_000,
-        pocketBaseUrl: pbUrl,
+        pocketBaseUrl: pb.url,
         pocketBaseToken: 'service',
         ...overrides,
       },
       owner ?? undefined,
     );
-    return async (method: string, path: string, token = '', body?: unknown) => {
+    return async (
+      method: string,
+      path: string,
+      token = '',
+      body?: unknown,
+      extra: Record<string, string> = {},
+    ) => {
       const response = await app.request(path, {
         method,
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...extra,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -190,22 +91,11 @@ describe('the unlimited owner account', () => {
     };
   }
 
-  const selling: Partial<AppConfig> = {
-    siteUrl: 'https://shop.example',
-    sellerName: 'Seller',
-    supportEmail: 'help@shop.example',
-    paddleApiKey: 'test',
-    paddleApiBase: 'http://127.0.0.1:1',
-    paddleWebhookSecret: 'test',
-    paddlePriceId: 'test',
-    paddleClientToken: 'test',
-  };
-
   it('gives the verified Google account every paid feature without limits or a subscription', async () => {
-    add('owner', OWNER);
-    add('other', 'other@example.com');
+    pb.add('owner', OWNER);
+    pb.add('other', 'other@example.com');
     const month = monthKey();
-    table('ai_usage').set(recordId('owner', month), {
+    pb.table('ai_usage').set(recordId('owner', month), {
       id: recordId('owner', month),
       user: 'owner',
       month,
@@ -213,7 +103,7 @@ describe('the unlimited owner account', () => {
       questions: 5_000,
       micro_usd: 200_000_000,
     });
-    const call = api({ ...selling, rateLimitPerMinute: 1, paidMonthlyAiUsd: 0.000001 });
+    const call = api({ ...polar.settings, rateLimitPerMinute: 1, paidMonthlyAiUsd: 0.000001 });
 
     // An existing session learns about it without signing in again.
     const current = await call('GET', '/account', 'owner');
@@ -232,11 +122,11 @@ describe('the unlimited owner account', () => {
       assert.equal(question.status, 200, JSON.stringify(question.body));
     }
     await sleep(30);
-    const usage = table('ai_usage').get(recordId('owner', month))!;
+    const usage = pb.table('ai_usage').get(recordId('owner', month))!;
     assert.equal(usage.summaries, 5_003);
     assert.equal(usage.questions, 5_003);
     assert.equal(usage.micro_usd, 200_000_000 + 24_000);
-    assert.equal(table('subscriptions').size, 0);
+    assert.equal(pb.table('subscriptions').size, 0);
 
     const login = await call('POST', '/auth/finish', '', {
       redirectUrl: `https://${'a'.repeat(32)}.chromiumapp.org/`,
@@ -246,7 +136,10 @@ describe('the unlimited owner account', () => {
     assert.equal(login.status, 200, JSON.stringify(login.body));
     assert.equal(login.body.account.unlimited, true);
 
-    assert.equal((await call('POST', '/billing/checkout', 'owner')).status, 404);
+    for (const path of ['/billing/checkout', '/billing/portal']) {
+      assert.equal((await call('POST', path, 'owner')).status, 404, path);
+    }
+    assert.deepEqual(polar.log, [], 'there is nothing to pay');
     const other = await call('GET', '/account', 'other');
     assert.equal(other.body.account.plan, 'free');
     assert.equal(other.body.account.unlimited, undefined);
@@ -254,9 +147,33 @@ describe('the unlimited owner account', () => {
     assert.ok(!JSON.stringify(other.body).includes(OWNER));
   });
 
+  it('stays unlimited whatever Polar reports, and can still manage an own subscription', async () => {
+    const id = 'owner0000000000';
+    pb.add(id, OWNER);
+    polar.customers.push({ id: 'customer', email: OWNER, external_id: id });
+    const call = api(polar.settings);
+    const report = async (news: News) => {
+      const body = subscriptionEvent({ user: id, ...news });
+      const headers = sign(JSON.stringify(body));
+      assert.equal((await call('POST', '/billing/webhook', '', body, headers)).status, 200);
+      const { plan, unlimited, limits, billing } = (await call('GET', '/account', id)).body.account;
+      assert.deepEqual({ plan, unlimited, limits }, { plan: 'paid', unlimited: true, limits: {} });
+      return billing;
+    };
+
+    assert.equal(await report({}), 'manage');
+    assert.match((await call('POST', '/billing/portal', id)).body.url, /portal/);
+    assert.match((await call('POST', '/billing/checkout', id)).body.url, /portal/);
+    assert.equal(await report({ minute: 1, status: 'past_due' }), 'manage');
+    assert.equal(await report({ minute: 2, status: 'canceled' }), undefined);
+    assert.equal((await call('POST', '/summarize', id, thread)).status, 200);
+    assert.equal((await call('POST', '/billing/checkout', id)).status, 404);
+    assert.ok(!polar.log.includes('POST /v1/checkouts/'));
+  });
+
   it('also lets the owner work when optional limits of the whole service are reached', async () => {
-    add('owner', OWNER);
-    add('other', 'other@example.com');
+    pb.add('owner', OWNER);
+    pb.add('other', 'other@example.com');
     const call = api({ dailyAiCallLimit: 1, monthlyAiBudgetUsd: 0.000001 });
     assert.equal((await call('POST', '/summarize', 'owner', thread)).status, 200);
     assert.equal((await call('POST', '/summarize', 'owner', thread)).status, 200);
@@ -277,15 +194,13 @@ describe('the unlimited owner account', () => {
       ['wrongcollection', OWNER, true, null],
     ];
     for (const [id, email, verified, provider] of cases) {
-      users.clear();
-      links.length = 0;
-      data = new Map();
-      add(id, email, verified, provider);
+      pb.reset();
+      pb.add(id, email, verified, provider);
       if (id === 'wronglink') {
-        links.push({ recordRef: 'someone', collectionRef: 'users', provider: 'google', providerId: 'x' });
+        pb.links.push({ recordRef: 'someone', collectionRef: 'users', provider: 'google', providerId: 'x' });
       }
       if (id === 'wrongcollection') {
-        links.push({ recordRef: id, collectionRef: 'admins', provider: 'google', providerId: 'x' });
+        pb.links.push({ recordRef: id, collectionRef: 'admins', provider: 'google', providerId: 'x' });
       }
       const call = api();
       const status = await call('GET', '/account', id);
@@ -310,7 +225,7 @@ describe('the unlimited owner account', () => {
   });
 
   it('drops the privilege when the record changes, and fails closed when the database fails', async () => {
-    const user = add('owner', OWNER);
+    const user = pb.add('owner', OWNER);
     const call = api();
     assert.equal((await call('GET', '/account', 'owner')).body.account.unlimited, true);
 
@@ -320,25 +235,25 @@ describe('the unlimited owner account', () => {
     user.verified = false;
     assert.equal((await call('GET', '/account', 'owner')).body.account.plan, 'free');
     user.verified = true;
-    const saved = links;
-    links = [];
+    const saved = pb.links;
+    pb.links = [];
     assert.equal((await call('GET', '/account', 'owner')).body.account.plan, 'free');
-    links = saved;
+    pb.links = saved;
 
-    failLinks = true;
+    pb.failLinks = true;
     assert.equal((await call('POST', '/summarize', 'owner', thread)).status, 503);
     assert.equal((await call('POST', '/summarize', '', { ...thread, email: OWNER, unlimited: true })).status, 200);
     assert.equal((await call('GET', '/account', 'invalid')).status, 401);
   });
 
   it('uses the built-in owner by default, whatever the environment says', async () => {
-    add('owner', OWNER);
+    pb.add('owner', OWNER);
     const config = readConfig({
       GEMINI_API_KEY: 'test',
       OWNER_EMAIL_HASH: hash(OWNER),
       OWNER_EMAIL: OWNER,
     });
-    const app = createApp({ ...config, pocketBaseUrl: pbUrl, pocketBaseToken: 'service' });
+    const app = createApp({ ...config, pocketBaseUrl: pb.url, pocketBaseToken: 'service' });
     const response = await app.request('/account', { headers: { Authorization: 'Bearer owner' } });
     const body = (await response.json()) as any;
     assert.equal(body.account.plan, 'free');

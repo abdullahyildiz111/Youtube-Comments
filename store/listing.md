@@ -43,9 +43,9 @@ to "YouTube" in the title, end it with "for YouTube™".
 >
 > AI can make mistakes, so check the comments before you rely on an answer.
 >
-> The paid plan is sold by the developer of this extension, not by Google. Payments are handled by Paddle. This extension is not affiliated with YouTube or Google.
+> The paid plan is sold by the developer of this extension through the reseller Polar, not by Google. Polar handles the payments. This extension is not affiliated with YouTube or Google.
 
-The paid plan has to be for sale when this text goes live. Until then, leave out "PAID PLAN" and the sentence about Paddle,
+The paid plan has to be for sale when this text goes live. Until then, leave out "PAID PLAN" and the sentences about Polar,
 and answer **No** to in-app purchases below.
 
 - Category: **Tools**

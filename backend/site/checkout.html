@@ -1,11 +1,16 @@
-<section class="legal checkout" data-token="{{clientToken}}" data-environment="{{environment}}">
-  <h1>Checkout</h1>
-  <p id="checkout-status" role="status">Opening the payment window…</p>
-  <p class="note">
-    Payments are handled by Paddle.com, our reseller and merchant of record. We never see your card
-    number. See the <a href="/terms">terms</a> and the <a href="/refunds">refund policy</a>.
+<section class="legal checkout">
+  <h1>Thank you</h1>
+  <p>
+    Your paid plan switches on by itself as soon as your payment is confirmed, usually within a minute.
+    You can close this page and open the extension again.
   </p>
-  <noscript>Paying needs JavaScript. Please switch it on and reload this page.</noscript>
+  <p>
+    Is it still not on after ten minutes? Write to <a href="mailto:{{email}}">{{email}}</a>, and we will
+    sort it out.
+  </p>
+  <p class="note">
+    Polar, our reseller and merchant of record, handles the payment and emails you the receipt. To cancel,
+    open the extension, click the account button, then “Manage subscription”. See the
+    <a href="/terms">terms</a> and the <a href="/refunds">refund policy</a>.
+  </p>
 </section>
-<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script src="/assets/checkout.js"></script>

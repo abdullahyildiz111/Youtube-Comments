@@ -364,8 +364,9 @@ up in. To set it up:
    when it expires, or when that superuser's password changes.
 5. Set `POCKETBASE_URL` to the PocketBase domain and redeploy the API.
 
-People can delete their account in the extension. That cancels a running
-subscription first, then removes the account, its plan and its counts.
+People can delete their account in the extension. That ends a running
+subscription first, then removes them from the customers in Polar, and then the
+account, its plan and its counts.
 
 To give an account the paid plan by hand, add a record to `subscriptions` with
 the user and a `paid_until` date.
@@ -376,7 +377,7 @@ it then runs against a temporary database.
 ## Website
 
 The API serves a product page, the terms, the refund and privacy policies and the
-checkout page from `backend/site/`. It stays off until `SELLER_NAME` and
+page people see after paying from `backend/site/`. It stays off until `SELLER_NAME` and
 `SUPPORT_EMAIL` are set, because the legal pages have to name the seller.
 
 | Setting | Meaning |
@@ -384,7 +385,7 @@ checkout page from `backend/site/`. It stays off until `SELLER_NAME` and
 | `SITE_URL` | Public address of the API, such as `https://example.com` |
 | `SELLER_NAME` | Legal name of whoever sells the plan |
 | `SUPPORT_EMAIL` | Shown on the website |
-| `PLAN_PRICE` | Only text, `$7.99` by default. Paddle decides what is charged |
+| `PLAN_PRICE` | Only text, `$7.99` by default. Polar decides what is charged |
 | `STORE_URL` | Address in the Chrome Web Store, once it is there |
 
 With `SITE_URL` set, pages opened at any other address of the server move there,
@@ -395,24 +396,54 @@ The extension reads its settings from `/info`.
 
 ## Payments
 
-[Paddle](https://www.paddle.com) sells the paid plan and handles the sales tax.
-The upgrade button appears when accounts, the website and all of these work.
-Start with a [sandbox account](https://sandbox-vendors.paddle.com/signup), which
-takes only test cards. The API recognises test and live keys by themselves.
+[Polar](https://polar.sh) sells the paid plan as merchant of record and handles the
+sales tax. The upgrade button appears when accounts, the website and all four
+`POLAR_` settings work. Without them the API runs as usual and sells nothing.
 
-1. **Catalog > Products**: create the plan with one monthly price. Set
-   `PADDLE_PRICE_ID` to the ID of the price (`pri_...`).
-2. **Developer tools > Authentication**: create an API key that may write
-   transactions, subscriptions and customer portal sessions
-   (`PADDLE_API_KEY`), and a client-side token (`PADDLE_CLIENT_TOKEN`).
-3. **Developer tools > Notifications**: add `<SITE_URL>/billing/webhook` with all
-   `subscription` events. Set `PADDLE_WEBHOOK_SECRET` to its secret key.
-4. **Checkout > Checkout settings**: set the default payment link to
-   `<SITE_URL>/checkout`. A live account also has to get the domain approved.
-5. Redeploy, upgrade in the extension and pay with the card 4242 4242 4242 4242.
+| Setting | Meaning |
+| --- | --- |
+| `POLAR_ENVIRONMENT` | `sandbox` for test cards, `production` for real money |
+| `POLAR_ACCESS_TOKEN` | Organization access token (`polar_oat_...`) |
+| `POLAR_WEBHOOK_SECRET` | Secret of the webhook endpoint (`whsec_...`) |
+| `POLAR_PRODUCT_ID` | ID of the product, a UUID |
 
-Paddle repeats a message until the API has stored it, and the API ignores
-repeated, old and forged ones. A failed renewal keeps the plan for two days.
+Start in the [sandbox](https://sandbox.polar.sh/start). It has its own account,
+product, token and webhook, so do these steps there first and again in
+[production](https://polar.sh/start) later:
+
+1. **Catalog**: create a product that renews every month, with a fixed price of
+   $7.99. Copy its ID.
+2. **Settings > Access Tokens**: create a token with the scopes `checkouts:write`,
+   `customers:write`, `customer_sessions:write` and `subscriptions:write`.
+   Payments stop working when it expires.
+3. **Settings > Webhooks**: add the endpoint `<SITE_URL>/billing/webhook` with the
+   format **Raw**, the API version **2026-10** and all `subscription.` events. The
+   API needs `subscription.created` and `subscription.updated`; the others say the
+   same again, in case one gets lost. Copy the secret, which is shown only once.
+4. **Settings > Subscriptions**: leave **Allow multiple subscriptions** off.
+5. Set the four settings and redeploy. Upgrade in the extension and pay with the
+   card 4242 4242 4242 4242.
+
+In production, Polar also reviews the account before it can take payments
+(**Finance > Account**).
+
+- **Checkout.** The API makes a customer in Polar with the account's ID as external
+  ID and its Google address, and opens a checkout for them. Polar then does not let
+  anyone change the address, so a purchase always belongs to who pressed the button.
+- **Messages.** The API checks the signature of every message and stores what it
+  says about the subscription. Repeated and old ones change nothing.
+- **Cancelled**: the plan stays on until the end of the paid month. **Ended** at once,
+  by you or because no payment went through: the plan stops right away. **Payment
+  failed**: the plan stays on for three days. Polar's first new try is after two.
+- **Refunds.** A refund in Polar does not end the subscription. Also cancel it there,
+  with **Immediately**, because the refund policy says that the plan ends.
+- **Sandbox.** While it is on, anyone can get the paid plan with a test card, so do
+  not leave it on for a published extension. Plans bought there stop counting as
+  soon as `POLAR_ENVIRONMENT` is `production`.
+- **API version.** Polar replaces its API version every quarter and removes the one
+  before last. 2026-10 goes in April 2027. Before that, change `API_VERSION` in
+  `backend/src/polar.ts` and the version of the webhook endpoint to 2027-01. What
+  the API uses is the same in both.
 
 ## Backups and alerts
 

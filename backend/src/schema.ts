@@ -77,9 +77,9 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
         { name: 'paid_until', type: 'date', required: true },
         { name: 'provider', type: 'text' },
         { name: 'provider_id', type: 'text' },
-        { name: 'customer_id', type: 'text' },
         { name: 'status', type: 'text' },
-        // When Paddle's newest message about it happened.
+        // When it was made, and when the newest thing Polar reported about it happened.
+        { name: 'subscribed_at', type: 'date' },
         { name: 'event_at', type: 'date' },
         ...TIMESTAMPS,
       ],
