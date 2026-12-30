@@ -5,10 +5,9 @@
 //   npx playwright install chromium   # first time only
 //   npx tsx scripts/e2e-extension.mts NZfhfG7znAQ --hl=tr [--scroll=60] [--shots=folder]
 //
-// Opens the watch page and the popup, agrees to the consent screen, clicks Load
-// all, and compares what the popup lists with Show spam off, on and sorted by
-// Newest with the threads on the YouTube page, which is scrolled to its end or
-// for --scroll seconds.
+// Opens the watch page and the popup, clicks Load all, and compares what the
+// popup lists with Show spam off, on and sorted by Newest with the threads on
+// the YouTube page, which is scrolled to its end or for --scroll seconds.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -94,11 +93,10 @@ try {
     });
   }, `chrome-extension://${extension}/popup.html`);
   const popup = await opened;
-  const agree = popup.locator('.consent .primary-button');
-  const loadAll = popup.locator('.load-actions .secondary-button, .comment-tools button:nth-of-type(3)');
-  await agree.or(loadAll).first().waitFor();
-  if (await agree.count()) await agree.click();
-  await loadAll.first().click();
+  await popup
+    .locator('.load-actions .secondary-button, .comment-tools button:nth-of-type(3)')
+    .first()
+    .click();
 
   const readReport = () =>
     page.evaluate((): Report | null => {
@@ -148,6 +146,9 @@ try {
     page.evaluate(() => {
       const comments = document.querySelector('ytd-comments#comments');
       const threads = [...(comments?.querySelectorAll('ytd-comment-thread-renderer') ?? [])];
+      // The spinner below the last thread, which makes YouTube load more.
+      const more = comments?.querySelector('#contents > ytd-continuation-item-renderer');
+      (more ?? comments)?.scrollIntoView({ block: 'center' });
       return {
         closingLine:
           comments?.textContent
@@ -160,10 +161,8 @@ try {
           .map((thread) => thread.querySelector('#author-text')?.textContent?.trim()),
       };
     });
-  await page.mouse.move(300, 500);
   let onPage = await readPage();
   for (const end = Date.now() + pageSeconds * 1000; !onPage.closingLine && Date.now() < end; ) {
-    await page.mouse.wheel(0, 6_000);
     await page.waitForTimeout(250);
     onPage = await readPage();
   }
