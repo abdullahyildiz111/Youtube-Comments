@@ -269,6 +269,13 @@ export function canonicalYouTubeCommentId(value: string | null | undefined): str
   return encoded ? encoded[0] : trimmed;
 }
 
+// Stands in for the text of a comment that is only a GIF or a picture. Takes
+// YouTube's name for the format, "IMAGE_FORMAT_ANIMATED_WEBP", or the image's
+// address, which has "_animated_" in it.
+export function attachmentText(format: string): string {
+  return /animated/i.test(format) ? '[GIF]' : '[Image]';
+}
+
 export function parentCommentId(id: string): string | null {
   const separator = id.indexOf('.');
   return separator > 0 ? id.slice(0, separator) : null;

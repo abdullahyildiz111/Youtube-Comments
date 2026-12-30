@@ -176,7 +176,7 @@ function toError({ message, name, status }: AiFailure): Error {
  */
 export function toModelComments(listed: YouTubeComment[], pageLanguage: string): ModelComment[] {
   return listed.flatMap(({ text, isReply, likeCount }) => {
-    // A comment can be only an image or a sticker YouTube returns no text for.
+    // The API takes no comment without text. One that is only a GIF or a picture says so in its text.
     if (!text.trim()) return [];
     return [{ text: text.trim(), isReply, likes: parseLikeCount(likeCount, pageLanguage) || undefined }];
   });

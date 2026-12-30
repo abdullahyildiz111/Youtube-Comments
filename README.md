@@ -100,6 +100,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   of these arrive on the comment record itself: pinning is sent on the
   rendered thread and the heart in a separate toolbar entity, so they are read
   from there and merged in.
+- A comment that is only a GIF or a picture has no text on YouTube. It is listed,
+  found by search, exported and given to the AI as `[GIF]` or `[Image]`.
 - Replies are shown as a tree with the same connector lines YouTube draws,
   and the nesting is not capped. YouTube returns every reply in a thread at
   the same depth, so the structure is rebuilt from the handle each reply opens
