@@ -67,7 +67,7 @@ export async function countGuestSummary(): Promise<void> {
   await browser.storage.local.set({ [GUEST_KEY]: (await readGuestSummaries()) + 1 });
 }
 
-/** Not before the backend has said so, because everyone can switch Auto on. */
+/** Not before the backend has said so, because Auto is on for everyone at first. */
 export function mayAutoSummarize(account: AccountState | undefined): boolean {
   if (account?.kind === 'off') return true;
   return account?.kind === 'signed-in' && account.status.plan === 'paid';

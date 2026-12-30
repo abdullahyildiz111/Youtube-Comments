@@ -48,6 +48,7 @@ import { acceptTerms, CONSENT_KEY, hasAcceptedTerms } from '@/lib/consent';
 import { languageLabel, REPLY_LANGUAGES } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
+  isAutoOn,
   DEFAULT_REPLY_LANGUAGE,
   SHOW_SPAM_KEY,
   getReplyLanguage,
@@ -1023,7 +1024,7 @@ function App() {
         const show = stored[SHOW_SPAM_KEY] === true;
         showSpamRef.current = show;
         setShowSpam(show);
-        setAutoSwitchedOn(stored[AUTO_SUMMARIZE_KEY] === true);
+        setAutoSwitchedOn(isAutoOn(stored[AUTO_SUMMARIZE_KEY]));
         settingsReady.current = true;
         void loadSnapshot(true);
       });
@@ -1090,7 +1091,7 @@ function App() {
       if (areaName !== 'local') return;
 
       if (AUTO_SUMMARIZE_KEY in changes) {
-        setAutoSwitchedOn(changes[AUTO_SUMMARIZE_KEY]?.newValue === true);
+        setAutoSwitchedOn(isAutoOn(changes[AUTO_SUMMARIZE_KEY]?.newValue));
       }
 
       if (ACCOUNT_KEY in changes) {

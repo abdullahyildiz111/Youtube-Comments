@@ -11,7 +11,7 @@ import {
   markOpened,
   whenOpened,
 } from '@/lib/consent';
-import { AUTO_SUMMARIZE_KEY, getAutoMode } from '@/lib/settings';
+import { AUTO_SUMMARIZE_KEY, getAutoMode, setAutoEnabled } from '@/lib/settings';
 import { UI_ACCOUNT } from '@/lib/ui-account';
 import { uiText, UiTextProvider } from '@/lib/ui-text';
 
@@ -76,8 +76,11 @@ describe('Auto', () => {
   const account = (plan: 'free' | 'paid') =>
     ({ kind: 'signed-in', token: 't', status: { plan } }) as AccountState;
 
-  it('loads the comments for everyone, and summarizes with the paid plan only', async () => {
-    await store({ [AUTO_SUMMARIZE_KEY]: true });
+  it.each([
+    ['by default', undefined],
+    ['when switched on', true],
+  ])('loads the comments for everyone %s, and summarizes with the paid plan only', async (_, value) => {
+    if (value !== undefined) await store({ [AUTO_SUMMARIZE_KEY]: value });
     // Nobody has asked the server about the account yet.
     expect(await getAutoMode()).toEqual({ load: true, summarize: false });
     for (const state of [account('free'), { kind: 'signed-out' }]) {
@@ -88,11 +91,18 @@ describe('Auto', () => {
       await store({ [ACCOUNT_KEY]: state });
       expect(await getAutoMode()).toEqual({ load: true, summarize: true });
     }
+    // Reading the default does not store it.
+    expect(await fakeBrowser.storage.local.get(AUTO_SUMMARIZE_KEY)).toEqual(
+      value === undefined ? {} : { [AUTO_SUMMARIZE_KEY]: value },
+    );
   });
 
-  it('does nothing until it is switched on', async () => {
-    await store({ [ACCOUNT_KEY]: account('paid') });
-    expect(await getAutoMode()).toEqual({ load: false, summarize: false });
+  it('does nothing once it is switched off, on any plan', async () => {
+    await setAutoEnabled(false);
+    for (const state of [undefined, { kind: 'off' }, { kind: 'signed-out' }, account('free'), account('paid')]) {
+      if (state) await store({ [ACCOUNT_KEY]: state });
+      expect(await getAutoMode()).toEqual({ load: false, summarize: false });
+    }
   });
 });
 
