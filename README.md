@@ -37,16 +37,14 @@ tab once after installing or updating the extension.
 
 Use `npm run build` to create a production Chromium build in `.output/`.
 
-## What people agree to
+## What people are asked
 
 - **Guests are not asked anything, and see no notice.** Everything works right away.
   Loading, sorting, searching and exporting comments stay in the browser. Pressing
   **Summarize all comments** sends the video's title and comments to our server and an AI
   service. The privacy policy and the store listing say so.
-- **First sign-in:** one checkbox for the terms and the privacy policy, with a sentence
-  about what is stored. It is asked once and kept in the browser (`lib/consent.ts`), and
-  the background starts no sign-in without it. Whoever agreed on the consent screen of an
-  earlier version is not asked again.
+- **Signing in** asks nothing extra either: the Google button works right away. The
+  account menu links to the terms and the privacy policy.
 - **Auto** loads the comments of each video for everyone who switches it on. They stay in
   the browser. With accounts on, only people who are signed in and have the paid plan get
   a summary after that, so without it Auto sends nothing to our server.

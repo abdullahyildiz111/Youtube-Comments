@@ -467,31 +467,6 @@ p {
   background: #f3f6fc;
 }
 
-.sign-in-terms {
-  display: grid;
-  gap: 6px;
-}
-
-.sign-in-terms label {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.sign-in-terms input {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  margin: 2px 0 0;
-  accent-color: var(--red);
-}
-
-.sign-in-terms a {
-  color: inherit;
-  text-underline-offset: 2px;
-}
-
 .google-button svg {
   width: 18px;
   height: 18px;
