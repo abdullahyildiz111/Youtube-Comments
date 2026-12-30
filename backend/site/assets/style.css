@@ -164,7 +164,6 @@ svg { fill: currentColor; }
 .table th, .table td { padding: 0.7rem 0.9rem 0.7rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 .table th { font-weight: 500; }
 .checkout { min-height: 50vh; }
-#checkout-status { font-size: 1.15rem; }
 
 .site-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem 2rem; padding: 1.75rem 0 2.5rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--soft); }
 .site-footer nav { display: flex; gap: 1.5rem; }

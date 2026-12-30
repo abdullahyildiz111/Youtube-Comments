@@ -29,8 +29,8 @@ const PAGES = {
   },
   '/checkout': {
     file: 'checkout.html',
-    title: 'Checkout',
-    description: 'Pay for the paid plan of the extension.',
+    title: 'Thank you',
+    description: 'What happens after paying for the paid plan of the extension.',
   },
 } as const;
 
@@ -46,9 +46,6 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 
 const CONTENT_POLICY =
   "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-// Paddle's checkout brings its own frames and styles, and does not list them all.
-const CHECKOUT_POLICY =
-  "script-src 'self' https://*.paddle.com https://public.profitwell.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
@@ -57,7 +54,7 @@ function read(name: string): string {
   return readFileSync(new URL(name, FOLDER), 'utf8');
 }
 
-/** The product page, the legal pages and the page where people pay. */
+/** The product page, the legal pages and the page people see after paying. */
 export function addSite(app: Hono, config: AppConfig): void {
   // Legal pages without a name on them would be worse than none.
   if (!config.sellerName || !config.supportEmail) return;
@@ -73,8 +70,6 @@ export function addSite(app: Hono, config: AppConfig): void {
     paidAiCost: config.paidMonthlyAiUsd
       .toLocaleString('en-US', { style: 'currency', currency: 'USD' })
       .replace(/\.00$/, ''),
-    clientToken: config.paddleClientToken,
-    environment: config.paddleClientToken.startsWith('live_') ? 'production' : 'sandbox',
     storeUrl: config.storeUrl,
   };
   const fill = (template: string, extra: Record<string, string> = {}) =>
@@ -106,14 +101,14 @@ export function addSite(app: Hono, config: AppConfig): void {
         return context.redirect(config.siteUrl + path + search, 301);
       }
       return context.html(html, 200, {
-        'Content-Security-Policy': path === '/checkout' ? CHECKOUT_POLICY : CONTENT_POLICY,
+        'Content-Security-Policy': CONTENT_POLICY,
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'X-Content-Type-Options': 'nosniff',
       });
     });
   }
 
-  // For search engines and AI assistants. The checkout only makes sense with a payment in it.
+  // For search engines and AI assistants. The checkout page only makes sense after paying.
   const listed = Object.keys(PAGES).filter((path) => path !== '/checkout');
   const sitemap = config.siteUrl ? `\nSitemap: ${config.siteUrl}/sitemap.xml\n` : '';
   app.get('/robots.txt', (context) =>

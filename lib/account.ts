@@ -201,7 +201,7 @@ export async function signIn(): Promise<AccountReply> {
   return { ok: true };
 }
 
-/** Opens the page at Paddle where people pay, or manage what they pay for. */
+/** Opens the page at Polar where people pay, or manage what they pay for. */
 async function openBilling(path: '/billing/checkout' | '/billing/portal'): Promise<AccountReply> {
   const { status, payload } = await postAsMember(path);
   if (status !== 200 || typeof payload.url !== 'string' || !payload.url.startsWith('https://')) {
