@@ -9,16 +9,24 @@ export const AUTO_SUMMARIZE_KEY = 'comment-catcher:auto-summarize';
 export const SHOW_SPAM_KEY = 'comment-catcher:show-spam-comments';
 export const REPLY_LANGUAGE_KEY = 'comment-catcher:reply-language';
 
-/** Whether it is switched on and the account's plan includes it. */
-export async function getAutoSummarizeEnabled(): Promise<boolean> {
+/** What opening a video starts by itself. */
+export interface AutoMode {
+  /** Load all comments, which everyone can have. */
+  load: boolean;
+  /** Then summarize them, if the account's plan includes it. */
+  summarize: boolean;
+}
+
+export async function getAutoMode(): Promise<AutoMode> {
   const [stored, account] = await Promise.all([
     browser.storage.local.get(AUTO_SUMMARIZE_KEY),
     readAccount(),
   ]);
-  return stored[AUTO_SUMMARIZE_KEY] === true && mayAutoSummarize(account);
+  const load = stored[AUTO_SUMMARIZE_KEY] === true;
+  return { load, summarize: load && mayAutoSummarize(account) };
 }
 
-export async function setAutoSummarizeEnabled(enabled: boolean): Promise<void> {
+export async function setAutoEnabled(enabled: boolean): Promise<void> {
   await browser.storage.local.set({
     [AUTO_SUMMARIZE_KEY]: enabled,
   });

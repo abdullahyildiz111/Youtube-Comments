@@ -9,8 +9,10 @@ import {
   type YouTubeComment,
 } from '@/lib/comments';
 import { CommentStore } from '@/lib/comment-store';
+import { ACCOUNT_KEY } from '@/lib/account';
 import { markOpened } from '@/lib/consent';
 import { INNERTUBE_BRIDGE, fetchAllVideoComments } from '@/lib/innertube-comments';
+import { AUTO_SUMMARIZE_KEY, setReplyLanguage } from '@/lib/settings';
 
 const VIDEO = 'CB_v935laSk';
 const ORIGIN = 'https://www.youtube.com';
@@ -221,13 +223,18 @@ describe('Load all', () => {
     vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} });
 
     let handle: Handler = () => undefined;
+    let started = false;
     vi.spyOn(fakeBrowser.runtime.onMessage, 'addListener').mockImplementation((listener) => {
-      handle = listener as Handler;
+      // A summary listens for its own progress later on.
+      if (!started) handle = listener as Handler;
     });
     /** Loads the background was asked for, and how to end them. */
     const crawls: Array<{ requestId: string; videoId: string; end: (result: object) => void; die: () => void }> = [];
     const cancelled: string[] = [];
+    /** Everything the page sent for the AI. */
+    const toAi: string[] = [];
     vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation((async (message: any) => {
+      if (/comment-catcher:ai-/.test(message.type)) toAi.push(message.type);
       if (message.type === CRAWL_MESSAGES.cancel) cancelled.push(message.requestId);
       if (message.type !== CRAWL_MESSAGES.start) return undefined;
       return new Promise((resolve, reject) => {
@@ -245,6 +252,7 @@ describe('Load all', () => {
       setInterval: (run: () => void, ms?: number) => setInterval(run, ms),
     } as never);
     await vi.advanceTimersByTimeAsync(100);
+    started = true;
 
     const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
     const send = (index: number, ...ids: string[]) => {
@@ -266,7 +274,7 @@ describe('Load all', () => {
       page.location.href = `${ORIGIN}/watch?v=${videoId}`;
       page.dispatchEvent(new Event('wxt:locationchange'));
     };
-    return { page, document, crawls, cancelled, wait, send, show, loadAll, snapshot, goTo };
+    return { page, document, crawls, cancelled, toAi, wait, send, show, loadAll, snapshot, goTo };
   }
 
   const start = async (opened: Awaited<ReturnType<typeof openPage>>) => {
@@ -343,5 +351,75 @@ describe('Load all', () => {
     await opened.wait(1);
     expect(answer.value).toMatchObject({ ok: false });
     expect(await opened.snapshot()).toMatchObject({ status: 'loading-all', fetchedAll: false });
+  });
+
+  describe('with Auto switched on', () => {
+    const NEXT = 'dQw4w9WgXcQ';
+    beforeEach(() => setReplyLanguage('en'));
+    const signedIn = (plan: 'free' | 'paid') => ({ kind: 'signed-in', token: 't', status: { plan } });
+    const store = (values: Record<string, unknown>) => fakeBrowser.storage.local.set(values);
+    const finish = async (opened: Awaited<ReturnType<typeof openPage>>, index: number) => {
+      opened.send(index, PUP, reply('one'));
+      opened.crawls[index]!.end(DONE);
+      await opened.wait(1);
+    };
+
+    it.each([
+      ['signed out', { kind: 'signed-out' }],
+      ['on the free plan', signedIn('free')],
+      ['not known to the server yet', undefined],
+    ])('loads every video and asks no AI for people who are %s', async (_who, account) => {
+      await store({ [AUTO_SUMMARIZE_KEY]: true, ...(account && { [ACCOUNT_KEY]: account }) });
+      const opened = await openPage();
+      await opened.wait(2);
+      expect(opened.crawls.map(({ videoId }) => videoId)).toEqual([VIDEO]);
+      // The popup shows a load, not a summary on its way.
+      expect(await opened.snapshot()).toMatchObject({ status: 'loading-all', autoPhase: 'idle' });
+      await finish(opened, 0);
+      expect(await opened.snapshot()).toMatchObject({ fetchedAll: true, capturedCount: 2, autoPhase: 'idle', aiRuns: [] });
+
+      opened.goTo(NEXT);
+      await opened.wait(2);
+      expect(opened.crawls.map(({ videoId }) => videoId)).toEqual([VIDEO, NEXT]);
+      await finish(opened, 1);
+      expect(await opened.snapshot()).toMatchObject({ autoError: null, summaryError: null });
+      expect(opened.toAi).toEqual([]);
+    });
+
+    it('shows no error without the paid plan when a load fails', async () => {
+      await store({ [AUTO_SUMMARIZE_KEY]: true, [ACCOUNT_KEY]: { kind: 'signed-out' } });
+      const opened = await openPage();
+      opened.page.ready = false;
+      await opened.wait(60);
+      expect(await opened.snapshot()).toMatchObject({ fetchedAll: false, autoPhase: 'idle', autoError: null });
+    });
+
+    it('does not load a thread again that is already there', async () => {
+      await store({ [ACCOUNT_KEY]: { kind: 'signed-out' } });
+      const opened = await openPage();
+      await start(opened);
+      await finish(opened, 0);
+      await store({ [AUTO_SUMMARIZE_KEY]: true });
+      await opened.wait(3);
+      expect(opened.crawls).toHaveLength(1);
+      expect((await opened.snapshot()).capturedCount).toBe(2);
+    });
+
+    it('summarizes with the paid plan, also right after upgrading', async () => {
+      await store({ [AUTO_SUMMARIZE_KEY]: true, [ACCOUNT_KEY]: signedIn('free') });
+      const opened = await openPage();
+      await opened.wait(2);
+      await finish(opened, 0);
+      expect(opened.toAi).toEqual([]);
+
+      await store({ [ACCOUNT_KEY]: signedIn('paid') });
+      await opened.wait(2);
+      expect(opened.toAi).not.toEqual([]);
+      expect(opened.crawls).toHaveLength(1);
+
+      opened.goTo(NEXT);
+      await opened.wait(2);
+      expect(await opened.snapshot()).toMatchObject({ videoId: NEXT, autoPhase: 'fetching' });
+    });
   });
 });

@@ -11,7 +11,7 @@ import {
   markOpened,
   whenOpened,
 } from '@/lib/consent';
-import { AUTO_SUMMARIZE_KEY, getAutoSummarizeEnabled } from '@/lib/settings';
+import { AUTO_SUMMARIZE_KEY, getAutoMode } from '@/lib/settings';
 import { UI_ACCOUNT } from '@/lib/ui-account';
 import { uiText, UiTextProvider } from '@/lib/ui-text';
 
@@ -72,17 +72,27 @@ describe('the YouTube page', () => {
   });
 });
 
-describe('automatic summaries', () => {
+describe('Auto', () => {
   const account = (plan: 'free' | 'paid') =>
     ({ kind: 'signed-in', token: 't', status: { plan } }) as AccountState;
 
-  it('run for people who are signed in and have the paid plan', async () => {
-    await store({ [AUTO_SUMMARIZE_KEY]: true, [ACCOUNT_KEY]: account('paid') });
-    expect(await getAutoSummarizeEnabled()).toBe(true);
+  it('loads the comments for everyone, and summarizes with the paid plan only', async () => {
+    await store({ [AUTO_SUMMARIZE_KEY]: true });
+    // Nobody has asked the server about the account yet.
+    expect(await getAutoMode()).toEqual({ load: true, summarize: false });
     for (const state of [account('free'), { kind: 'signed-out' }]) {
       await store({ [ACCOUNT_KEY]: state });
-      expect(await getAutoSummarizeEnabled()).toBe(false);
+      expect(await getAutoMode()).toEqual({ load: true, summarize: false });
     }
+    for (const state of [account('paid'), { kind: 'off' }]) {
+      await store({ [ACCOUNT_KEY]: state });
+      expect(await getAutoMode()).toEqual({ load: true, summarize: true });
+    }
+  });
+
+  it('does nothing until it is switched on', async () => {
+    await store({ [ACCOUNT_KEY]: account('paid') });
+    expect(await getAutoMode()).toEqual({ load: false, summarize: false });
   });
 });
 

@@ -43,9 +43,10 @@ import { whenOpened } from '@/lib/consent';
 import {
   AUTO_SUMMARIZE_KEY,
   SHOW_SPAM_KEY,
-  getAutoSummarizeEnabled,
+  getAutoMode,
   getShowSpamComments,
   getReplyLanguage,
+  type AutoMode,
 } from '@/lib/settings';
 
 // No UI. Set true here, or localStorage.setItem('comment-catcher:debug-replies','1')
@@ -334,7 +335,7 @@ export default defineContentScript({
     let fetchedAll = false;
     let truncated = false;
     let loadAllCount: number | null = null;
-    let autoEnabled = false;
+    let auto: AutoMode = { load: false, summarize: false };
     let autoPhase: AutoSummarizePhase = 'off';
     let autoError: string | null = null;
     let autoRunId = 0;
@@ -371,7 +372,7 @@ export default defineContentScript({
     const store = new CommentStore();
     const comments = store.comments;
     let fallbackIds = new WeakMap<Element, string>();
-    let scheduleAutoSummarize = () => {};
+    let scheduleAuto = () => {};
 
     const getFallbackId = (renderer: Element): string => {
       const existingId = fallbackIds.get(renderer);
@@ -670,7 +671,7 @@ export default defineContentScript({
       fetchedAll = false;
       truncated = false;
       loadAllCount = null;
-      autoPhase = autoEnabled ? 'idle' : 'off';
+      autoPhase = auto.load ? 'idle' : 'off';
       autoError = null;
       autoRunId += 1;
       loadGeneration += 1;
@@ -764,7 +765,7 @@ export default defineContentScript({
       const nextVideoId = getYouTubeVideoId(window.location.href);
       if (nextVideoId !== activeVideoId) {
         resetForVideo(nextVideoId);
-        scheduleAutoSummarize();
+        scheduleAuto();
       }
 
       if (!activeVideoId) {
@@ -1338,32 +1339,45 @@ export default defineContentScript({
       publishUpdate();
     };
 
-    const runAutoSummarize = async (runId: number) => {
-      if (!autoEnabled || !activeVideoId) return;
+    const runAuto = async (runId: number) => {
+      if (!auto.load || !activeVideoId) return;
 
       const videoId = activeVideoId;
+      const isCurrent = () =>
+        runId === autoRunId && auto.load && activeVideoId === videoId;
       const replyLanguage = await getReplyLanguage();
       const cached = findCachedSummary(
         await readSummaryCache(),
         videoId,
         replyLanguage,
       );
-      if (runId !== autoRunId || !autoEnabled || activeVideoId !== videoId) return;
+      if (!isCurrent()) return;
 
-      setAutoPhase('fetching');
+      // Without a summary to follow, the popup shows this like any other load.
+      setAutoPhase(auto.summarize ? 'fetching' : 'idle');
 
-      let loaded = await requestAllComments();
-      if (runId !== autoRunId || !autoEnabled || activeVideoId !== videoId) return;
+      let loaded: Pick<LoadAllCommentsResponse, 'ok' | 'error'> =
+        fetchedAll && !truncated && comments.size > 0
+          ? { ok: true }
+          : await requestAllComments();
+      if (!isCurrent()) return;
 
       if (!loaded.ok) {
         await new Promise((resolve) => {
           ctx.setTimeout(() => resolve(undefined), 1_500);
         });
-        if (runId !== autoRunId || !autoEnabled || activeVideoId !== videoId) return;
+        if (!isCurrent()) return;
         loaded = await requestAllComments();
       }
 
-      if (runId !== autoRunId || !autoEnabled || activeVideoId !== videoId) return;
+      if (!isCurrent()) return;
+
+      // Also ends here if the plan ran out meanwhile. A load that failed needs no
+      // message on every video: the popup still offers to load the comments.
+      if (!auto.summarize) {
+        setAutoPhase('idle');
+        return;
+      }
 
       if (!loaded.ok || comments.size === 0) {
         if (cached) {
@@ -1402,22 +1416,34 @@ export default defineContentScript({
       }
     };
 
-    scheduleAutoSummarize = () => {
+    scheduleAuto = () => {
       if (autoTimer !== undefined) {
         window.clearTimeout(autoTimer);
         autoTimer = undefined;
       }
 
-      if (!autoEnabled || !activeVideoId) {
-        setAutoPhase(autoEnabled ? 'idle' : 'off');
+      if (!auto.load || !activeVideoId) {
+        setAutoPhase(auto.load ? 'idle' : 'off');
         return;
       }
 
       const runId = ++autoRunId;
       autoTimer = ctx.setTimeout(() => {
         autoTimer = undefined;
-        void runAutoSummarize(runId);
+        void runAuto(runId);
       }, 900);
+    };
+
+    const applyAutoMode = (mode: AutoMode) => {
+      const before = auto;
+      auto = mode;
+      // The account also changes with every AI request, which starts nothing.
+      if (mode.load !== before.load || (mode.summarize && !before.summarize)) {
+        scheduleAuto();
+      } else if (before.summarize && !mode.summarize) {
+        // The load goes on. A message about a summary is of no use any more.
+        setAutoPhase('idle');
+      }
     };
 
     const yieldToUi = () =>
@@ -1704,12 +1730,7 @@ export default defineContentScript({
       }
 
       if (!(AUTO_SUMMARIZE_KEY in changes) && !(ACCOUNT_KEY in changes)) return;
-      void getAutoSummarizeEnabled().then((enabled) => {
-        // The account also changes with every AI request, which starts nothing.
-        if (enabled === autoEnabled) return;
-        autoEnabled = enabled;
-        scheduleAutoSummarize();
-      });
+      void getAutoMode().then(applyAutoMode);
     };
 
     browser.storage.onChanged.addListener(handleStorageChange);
@@ -1725,7 +1746,7 @@ export default defineContentScript({
       const nextVideoId = getYouTubeVideoId(window.location.href);
       if (nextVideoId !== activeVideoId) {
         resetForVideo(nextVideoId);
-        scheduleAutoSummarize();
+        scheduleAuto();
       }
       scheduleScan(50);
     });
@@ -1778,7 +1799,7 @@ export default defineContentScript({
       if (videoId !== activeVideoId) {
         resetForVideo(videoId);
         scheduleScan(0);
-        scheduleAutoSummarize();
+        scheduleAuto();
         return;
       }
 
@@ -1787,7 +1808,7 @@ export default defineContentScript({
       requestListedCommentCount(activeVideoId, true);
       publishUpdate();
 
-      if (!autoEnabled) {
+      if (!auto.load) {
         // Someone asked for this load. Without it only the comments that had
         // already arrived would be listed, most of them without their replies.
         if (dropped) void requestAllComments();
@@ -1799,7 +1820,7 @@ export default defineContentScript({
       }
 
       if (dropped || !fetchedAll || comments.size === 0) {
-        scheduleAutoSummarize();
+        scheduleAuto();
       }
     };
 
@@ -1839,10 +1860,7 @@ export default defineContentScript({
     }, 1_500);
 
     scan();
-    void getAutoSummarizeEnabled().then((enabled) => {
-      autoEnabled = enabled;
-      scheduleAutoSummarize();
-    });
+    void getAutoMode().then(applyAutoMode);
     void getShowSpamComments().then((showSpam) => {
       hideFilteredComments = !showSpam;
       publishUpdate();

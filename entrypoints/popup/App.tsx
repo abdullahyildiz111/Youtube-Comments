@@ -51,7 +51,7 @@ import {
   DEFAULT_REPLY_LANGUAGE,
   SHOW_SPAM_KEY,
   getReplyLanguage,
-  setAutoSummarizeEnabled,
+  setAutoEnabled,
   setShowSpamComments,
   setReplyLanguage as storeReplyLanguage,
 } from '@/lib/settings';
@@ -80,6 +80,7 @@ import {
   type UiCopy,
 } from '@/lib/ui-text';
 import { AccountMenu, resetNote, usageMeters } from './AccountMenu';
+import { AutoToggle } from './AutoToggle';
 import { ChatPanel } from './ChatPanel';
 import {
   CommentIcon,
@@ -97,7 +98,7 @@ import {
 } from './icons';
 import { ResizeHandle } from './ResizeHandle';
 import { GoogleSignIn } from './SignIn';
-import { AmbientGlow, VideoCard, capturedCount, hiddenLabel, listedCount } from './VideoCard';
+import { AmbientGlow, VideoCard, capturedCount, listedCount } from './VideoCard';
 import {
   OPEN_DETACHED_MESSAGE,
   POPUP_RETARGET_MESSAGE,
@@ -566,7 +567,6 @@ function CommentsPane({
   pageCanLoadMore: boolean;
 }) {
   const { copy, language } = useUiText();
-  const hidden = showSpam ? '' : hiddenLabel(snapshot, copy, language);
   // YouTube's Newest lists everything, so the switch has nothing to hide there.
   const listsEverything = sortOrder === 'newest';
   const [searchQuery, setSearchQuery] = useState('');
@@ -815,7 +815,6 @@ function CommentsPane({
                         time: formatCapturedAt(snapshot.capturedAt, language) ?? '',
                       })
                     : copy.updatesAsLoad}
-            {hidden && ` • ${hidden}`}
           </p>
         </div>
         <CommentSortMenu value={sortOrder} onChange={onSortChange} disabled={isLoadingAll} />
@@ -878,7 +877,13 @@ function CommentsPane({
           threads={windowedThreads}
           query={searchQuery}
           expandedThreadIds={expandedThreadIds}
-          emptyLabel={searchQuery ? copy.searchEmpty : hidden || copy.commentsArriving}
+          emptyLabel={
+            searchQuery
+              ? copy.searchEmpty
+              : !showSpam && snapshot.filteredCount > 0
+                ? copy.showSpamTitle
+                : copy.commentsArriving
+          }
           onToggle={toggleThread}
           canLoadMore={canLoadMore && !virtualized}
           sentinelRef={sentinelRef}
@@ -1948,6 +1953,14 @@ function App() {
           <CommentIcon />
         </span>
         <h1>Comment Summary</h1>
+        <AutoToggle
+          checked={autoSwitchedOn}
+          summarizes={autoAllowed}
+          onChange={(next) => {
+            setAutoSwitchedOn(next);
+            void setAutoEnabled(next);
+          }}
+        />
         <div className="language-anchor" ref={languageAnchorRef}>
           <button
             type="button"
@@ -2198,28 +2211,6 @@ function App() {
                         <p className="allowance">{allowance}</p>
                       )}
                     </div>
-                  )}
-
-                  {account && !signedOut && (
-                    <label
-                      className={`switch-row auto-row${autoAllowed ? '' : ' is-unavailable'}`}
-                    >
-                      <span>
-                        {copy.autoTitle}
-                        {!autoAllowed && <span className="note">{copy.autoNeedsPlan}</span>}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={autoSummarize}
-                        disabled={!autoAllowed}
-                        onChange={() => {
-                          const next = !autoSummarize;
-                          setAutoSwitchedOn(next);
-                          void setAutoSummarizeEnabled(next);
-                        }}
-                      />
-                      <span className="switch-track" />
-                    </label>
                   )}
                 </section>
 

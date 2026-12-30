@@ -4,7 +4,9 @@ import { UI_CHROME } from '@/lib/ui-chrome';
 import { UI_PACKS } from '@/lib/ui-translations';
 
 export interface UiCopy {
+  autoLabel: string;
   autoTitle: string;
+  autoLoadTitle: string;
   refresh: string;
   refreshTitle: string;
   openWindow: string;
@@ -21,7 +23,6 @@ export interface UiCopy {
   youtubeLoading: string;
   openAVideo: string;
   metricLoaded: string;
-  countTooltip: string;
   commentsUnavailable: string;
   commentsDisabledHint: string;
   openYouTubeVideo: string;
@@ -66,7 +67,6 @@ export interface UiCopy {
   showSpamTitle: string;
   showSpamNewest: string;
   showSpamUnavailable: string;
-  spamHidden: string;
   exporting: string;
   exportCsvTitle: string;
   exportPdfTitle: string;
@@ -133,7 +133,6 @@ export interface UiCopy {
   usedQuestions: string;
   usedActions: string;
   resetsOn: string;
-  autoNeedsPlan: string;
   allSummariesUsed: string;
   allQuestionsUsed: string;
   allActionsUsed: string;
@@ -159,7 +158,9 @@ export interface UiCopy {
 }
 
 const EN: UiCopy = {
+  autoLabel: 'Auto',
   autoTitle: 'Fetch and summarize comments when a video opens',
+  autoLoadTitle: 'Load all comments when a video opens, so you can search them',
   refresh: 'Refresh',
   refreshTitle: 'Refresh captured comments',
   openWindow: 'Open in a window',
@@ -176,8 +177,6 @@ const EN: UiCopy = {
   youtubeLoading: 'YouTube is loading',
   openAVideo: 'Open a video',
   metricLoaded: 'loaded',
-  countTooltip:
-    "YouTube's total is an estimate and includes replies. Some comments are hidden or never returned by YouTube.",
   commentsUnavailable: 'Comments are unavailable',
   commentsDisabledHint: 'This video may have comments disabled.',
   openYouTubeVideo: 'Open a YouTube video',
@@ -230,7 +229,6 @@ const EN: UiCopy = {
     'YouTube lists everything under Newest, spam included. Sort by Top to leave it out.',
   showSpamUnavailable:
     'Load the whole thread first. Until then a comment missing from Top may simply be one the Top pass has not reached yet.',
-  spamHidden: '{count} hidden, as on YouTube',
   exporting: 'Exporting…',
   exportCsvTitle:
     'Download the loaded comments as a spreadsheet. Show spam applies.',
@@ -301,7 +299,6 @@ const EN: UiCopy = {
   usedQuestions: '{used} of {limit} questions used',
   usedActions: '{used} of {limit} AI actions used',
   resetsOn: 'Starts again on {date}',
-  autoNeedsPlan: 'Automatic summaries are part of the paid plan.',
   allSummariesUsed: 'You have used all your free summaries for this month.',
   allQuestionsUsed: 'You have used all your free questions for this month.',
   allActionsUsed: 'You have used all your AI actions for this month.',

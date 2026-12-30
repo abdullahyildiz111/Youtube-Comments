@@ -47,7 +47,9 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   about what is stored. It is asked once and kept in the browser (`lib/consent.ts`), and
   the background starts no sign-in without it. Whoever agreed on the consent screen of an
   earlier version is not asked again.
-- With accounts on, **Auto** only runs for people who are signed in and have the paid plan.
+- **Auto** loads the comments of each video for everyone who switches it on. They stay in
+  the browser. With accounts on, only people who are signed in and have the paid plan get
+  a summary after that, so without it Auto sends nothing to our server.
 - The extension reads nothing on YouTube until the popup has been opened once.
 - Firefox itself lists the data types from `wxt.config.ts` when people install the
   extension, which needs Firefox 140 or later.
@@ -133,9 +135,10 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   in a row.
 - Visible comments on the page are still captured in the background and merged
   into the same list.
-- Turn on **Auto** in the popup to fetch and summarize each new video as it
-  opens. Open the popup to read the paragraph. Leave Auto off to summarize
-  only when you click the button.
+- Turn on **Auto** at the top of the popup to load all comments of each new
+  video as it opens, ready to search. With the paid plan it also summarizes
+  them: open the popup to read the paragraph. Without it, or with Auto off,
+  a summary is only written when you click the button.
 - Navigation between videos is handled without requiring a full page reload.
 
 ## Cloud AI summaries
@@ -311,7 +314,7 @@ gets a monthly allowance, counted by the API:
 
 | Plan | Allowance per calendar month (UTC) |
 | --- | --- |
-| Free | 3 summaries and 5 questions, no Auto |
+| Free | 3 summaries and 5 questions, Auto only loads comments |
 | Paid | 5,000 summaries and questions together, Auto included, and at most $100 of AI cost |
 
 Failed requests are given back. Loading, sorting, searching and exporting comments

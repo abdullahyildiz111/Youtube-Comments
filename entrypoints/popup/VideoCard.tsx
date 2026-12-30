@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CommentsSnapshot } from '@/lib/comments';
-import { fill, useUiText, type UiCopy } from '@/lib/ui-text';
+import { useUiText, type UiCopy } from '@/lib/ui-text';
 
 export function capturedCount(snapshot: CommentsSnapshot): number {
   return snapshot.capturedCount ?? snapshot.comments.length;
@@ -9,12 +9,6 @@ export function capturedCount(snapshot: CommentsSnapshot): number {
 /** The loaded comments that are listed, without the ones hidden like on YouTube. */
 export function listedCount(snapshot: CommentsSnapshot): number {
   return capturedCount(snapshot) - snapshot.filteredCount;
-}
-
-export function hiddenLabel(snapshot: CommentsSnapshot, copy: UiCopy, language: string): string {
-  return snapshot.filteredCount > 0
-    ? fill(copy.spamHidden, { count: snapshot.filteredCount.toLocaleString(language) })
-    : '';
 }
 
 function statusLabel(status: CommentsSnapshot['status'], copy: UiCopy): string {
@@ -57,9 +51,8 @@ export function VideoCard({ snapshot }: { snapshot: CommentsSnapshot }) {
   const [failedId, setFailedId] = useState<string>();
   const { videoId, status, totalCommentsLabel, fetchedAll } = snapshot;
   const isLoading = status === 'loading-all';
-  const count = isLoading
-    ? (snapshot.loadAllCount ?? capturedCount(snapshot))
-    : listedCount(snapshot);
+  // Everything that was fetched, also what the list leaves out like YouTube does.
+  const count = (isLoading ? snapshot.loadAllCount : null) ?? capturedCount(snapshot);
   const total = listedTotal(totalCommentsLabel);
   // YouTube's total is an estimate, so a thread can be complete below it, or go past it.
   const loaded = fetchedAll && !isLoading ? 1 : total && total >= count ? count / total : null;
@@ -88,12 +81,11 @@ export function VideoCard({ snapshot }: { snapshot: CommentsSnapshot }) {
           >
             <span style={{ width: `${(loaded ?? 0) * 100}%` }} />
           </div>
-          <div className="video-counts" title={copy.countTooltip}>
+          <div className="video-counts">
             <span dir="auto">
-              <strong>{count.toLocaleString(language)}</strong>
-              {totalCommentsLabel ? ` / ${totalCommentsLabel}` : ` ${copy.metricLoaded}`}
+              <strong>{count.toLocaleString(language)}</strong> {copy.metricLoaded}
             </span>
-            <span>{statusLabel(status, copy) || hiddenLabel(snapshot, copy, language)}</span>
+            <span>{statusLabel(status, copy)}</span>
           </div>
         </>
       )}
