@@ -35,6 +35,7 @@ import {
   ACCOUNT_MESSAGE,
   GUEST_KEY,
   GUEST_SUMMARIES,
+  isGuest,
   isUsedUp,
   mayAutoSummarize,
   needsUpgrade,
@@ -44,7 +45,13 @@ import {
   type AccountReply,
   type AccountState,
 } from '@/lib/account';
-import { acceptTerms, CONSENT_KEY, hasAcceptedTerms } from '@/lib/consent';
+import {
+  acceptTerms,
+  agreeToAi,
+  CONSENT_KEY,
+  hasAcceptedTerms,
+  hasAgreedToAi,
+} from '@/lib/consent';
 import { languageLabel, REPLY_LANGUAGES } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
@@ -97,6 +104,7 @@ import {
   VerifiedIcon,
   WindowIcon,
 } from './icons';
+import { LinkedText } from './LinkedText';
 import { ResizeHandle } from './ResizeHandle';
 import { GoogleSignIn } from './SignIn';
 import { AmbientGlow, VideoCard, capturedCount, listedCount } from './VideoCard';
@@ -926,12 +934,15 @@ function App() {
   const [accountError, setAccountError] = useState<string | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [agrees, setAgrees] = useState(false);
+  const [agreedToAi, setAgreedToAi] = useState(false);
   const autoAllowed = mayAutoSummarize(account);
   const autoSummarize = autoSwitchedOn && autoAllowed;
   const signedOut = account?.kind === 'signed-out';
   const [guestUsed, setGuestUsed] = useState(0);
   const guestLeft = Math.max(0, GUEST_SUMMARIES - guestUsed);
   const mustSignIn = signedOut && guestLeft === 0;
+  // Until a guest has agreed once, the button for a summary says so and is their consent.
+  const asksGuest = isGuest(account) && !agreedToAi && !mustSignIn;
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   // Asked from this popup and not answered yet. It joins the chat with its answer.
@@ -1033,6 +1044,7 @@ function App() {
     });
     void readAccount().then(setAccount);
     void hasAcceptedTerms().then(setAcceptedTerms);
+    void hasAgreedToAi().then(setAgreedToAi);
     void readGuestSummaries().then(setGuestUsed);
     const refreshAccount = () => void sendAccountAction('refresh');
     refreshAccount();
@@ -1098,7 +1110,10 @@ function App() {
         setAccount(changes[ACCOUNT_KEY]?.newValue as AccountState | undefined);
       }
 
-      if (CONSENT_KEY in changes) void hasAcceptedTerms().then(setAcceptedTerms);
+      if (CONSENT_KEY in changes) {
+        void hasAcceptedTerms().then(setAcceptedTerms);
+        void hasAgreedToAi().then(setAgreedToAi);
+      }
 
       if (GUEST_KEY in changes) void readGuestSummaries().then(setGuestUsed);
 
@@ -1540,6 +1555,15 @@ function App() {
       });
   };
 
+  /** For every button that sends comments. Saved first, because the background checks it. */
+  const agreeThen = async (summarize: () => void) => {
+    if (asksGuest) {
+      await agreeToAi();
+      setAgreedToAi(true);
+    }
+    summarize();
+  };
+
   const exportComments = async (kind: 'csv' | 'pdf') => {
     if (state.kind !== 'ready' || exportKind) return;
 
@@ -1932,6 +1956,11 @@ function App() {
         : mustSignIn
           ? copy.guestUsedUp
           : fill(copy.guestLeft, { left: guestLeft, limit: GUEST_SUMMARIES });
+  const guestData = asksGuest && (
+    <p className="guest-data">
+      <LinkedText text={copy.guestData} />
+    </p>
+  );
   const renderEmptyState = (
     title: string,
     description: string,
@@ -2114,14 +2143,20 @@ function App() {
 
                   {summaryState.kind === 'idle' && !mustSignIn && !noSummariesLeft && (
                     <>
-                      <p>{autoSummarize ? copy.autoSummarizeOn : copy.summarizeIntro}</p>
+                      {guestData || (
+                        <p>{autoSummarize ? copy.autoSummarizeOn : copy.summarizeIntro}</p>
+                      )}
                       <button
                         type="button"
                         className="summary-button"
-                        onClick={summarizeAllComments}
+                        onClick={() => void agreeThen(summarizeAllComments)}
                         disabled={isBusy}
                       >
-                        {autoSummarize ? copy.summarizeNow : copy.summarizeAll}
+                        {asksGuest
+                          ? copy.agreeAndSummarize
+                          : autoSummarize
+                            ? copy.summarizeNow
+                            : copy.summarizeAll}
                       </button>
                       {allowance && <p className="allowance">{allowance}</p>}
                       {account && !signedOut && <p className="note">{copy.privacyNote}</p>}
@@ -2166,18 +2201,23 @@ function App() {
                         </button>
                       ) : (
                         !noSummariesLeft && (
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={
-                              capturedCount(state.snapshot) > 0
-                                ? summarizeCapturedComments
-                                : summarizeAllComments
-                            }
-                            disabled={isBusy}
-                          >
-                            {copy.tryAgain}
-                          </button>
+                          <>
+                            {guestData}
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() =>
+                                void agreeThen(
+                                  capturedCount(state.snapshot) > 0
+                                    ? summarizeCapturedComments
+                                    : summarizeAllComments,
+                                )
+                              }
+                              disabled={isBusy}
+                            >
+                              {asksGuest ? copy.agreeAndSummarize : copy.tryAgain}
+                            </button>
+                          </>
                         )
                       )}
                     </>
@@ -2188,6 +2228,7 @@ function App() {
                       <p className="summary-text" dir="auto">
                         {shownSummary.text}
                       </p>
+                      {guestData}
                       <div className="summary-meta">
                         <p className="note">
                           {summaryUpdating
@@ -2209,7 +2250,7 @@ function App() {
                         <button
                           type="button"
                           className="chip"
-                          onClick={summarizeAllComments}
+                          onClick={() => void agreeThen(summarizeAllComments)}
                           disabled={
                             isBusy ||
                             mustSignIn ||
@@ -2219,7 +2260,7 @@ function App() {
                           title={copy.updateTitle}
                         >
                           {summaryUpdating && <span className="spinner is-inline" />}
-                          {copy.update}
+                          {asksGuest ? copy.agreeAndSummarize : copy.update}
                         </button>
                       </div>
                       {allowance && (signedOut || noSummariesLeft) && (

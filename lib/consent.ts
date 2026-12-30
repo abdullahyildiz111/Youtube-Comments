@@ -25,6 +25,24 @@ export async function acceptTerms(): Promise<void> {
   await browser.storage.local.set({ [CONSENT_KEY]: consent });
 }
 
+const GUEST_CONSENT_KEY = 'comment-catcher:guest-consent';
+// Raise this when guests' data is used in another way than the text above their button says.
+const GUEST_CONSENT_VERSION = 1;
+
+/** Whether the comments may go to our server: a guest agreed to that, or accepted the terms at a sign-in. */
+export async function hasAgreedToAi(): Promise<boolean> {
+  const stored = await browser.storage.local.get(GUEST_CONSENT_KEY);
+  const consent = stored[GUEST_CONSENT_KEY] as StoredConsent | undefined;
+  return consent?.version === GUEST_CONSENT_VERSION || (await hasAcceptedTerms());
+}
+
+/** Covers the summary only. Signing in stores more about people, so it asks for itself. */
+export async function agreeToAi(): Promise<void> {
+  if (await hasAgreedToAi()) return;
+  const consent: StoredConsent = { version: GUEST_CONSENT_VERSION, at: new Date().toISOString() };
+  await browser.storage.local.set({ [GUEST_CONSENT_KEY]: consent });
+}
+
 /** Whoever used the former consent screen has opened the extension too. */
 async function wasOpened(): Promise<boolean> {
   const stored = await browser.storage.local.get([OPENED_KEY, CONSENT_KEY]);

@@ -13,6 +13,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Hesap',
     guestLeft: 'Ücretsiz özet hakkınız: {left} / {limit}. Giriş gerekmez.',
     guestUsedUp: 'Ücretsiz özetlerinizi kullandınız.',
+    guestData:
+      'Özet için bu videonun bağlantısı, başlığı ve yorumları sunucumuza ve bir yapay zeka hizmetine gönderilir. [Koşullar](/terms) · [Gizlilik politikası](/privacy)',
+    agreeAndSummarize: 'Kabul et ve özetle',
     signInTitle: 'Google hesabıyla ücretsiz',
     summariesMonthly: 'yapay zeka özeti, her ay',
     questionsMonthly: 'soru, her ay',
@@ -56,6 +59,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'الحساب',
     guestLeft: 'الملخصات المجانية المتبقية: {left} من {limit}. لا حاجة لتسجيل الدخول.',
     guestUsedUp: 'لقد استخدمت ملخصاتك المجانية.',
+    guestData:
+      'لكتابة الملخص، يُرسل رابط هذا الفيديو وعنوانه وتعليقاته إلى خادمنا وإلى خدمة ذكاء اصطناعي. [الشروط](/terms) · [سياسة الخصوصية](/privacy)',
+    agreeAndSummarize: 'أوافق، لخّص',
     signInTitle: 'مجانًا بحساب Google',
     summariesMonthly: 'ملخصات بالذكاء الاصطناعي كل شهر',
     questionsMonthly: 'أسئلة كل شهر',
@@ -101,6 +107,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Konto',
     guestLeft: 'Noch {left} von {limit} kostenlosen Zusammenfassungen. Ohne Anmeldung.',
     guestUsedUp: 'Du hast deine kostenlosen Zusammenfassungen genutzt.',
+    guestData:
+      'Für die Zusammenfassung gehen Link, Titel und Kommentare dieses Videos an unseren Server und einen KI-Dienst. [AGB](/terms) · [Datenschutzerklärung](/privacy)',
+    agreeAndSummarize: 'Zustimmen und zusammenfassen',
     signInTitle: 'Kostenlos mit Google-Konto',
     summariesMonthly: 'KI-Zusammenfassungen jeden Monat',
     questionsMonthly: 'Fragen jeden Monat',
@@ -152,6 +161,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Cuenta',
     guestLeft: 'Resúmenes gratis restantes: {left} de {limit}. Sin iniciar sesión.',
     guestUsedUp: 'Ya usaste tus resúmenes gratis.',
+    guestData:
+      'Para el resumen, el enlace, el título y los comentarios de este vídeo se envían a nuestro servidor y a un servicio de IA. [Condiciones](/terms) · [Política de privacidad](/privacy)',
+    agreeAndSummarize: 'Aceptar y resumir',
     signInTitle: 'Gratis con una cuenta de Google',
     summariesMonthly: 'resúmenes con IA cada mes',
     questionsMonthly: 'preguntas cada mes',
@@ -201,6 +213,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Compte',
     guestLeft: 'Résumés gratuits restants : {left} sur {limit}. Sans connexion.',
     guestUsedUp: 'Vous avez utilisé vos résumés gratuits.',
+    guestData:
+      'Pour le résumé, le lien, le titre et les commentaires de cette vidéo sont envoyés à notre serveur et à un service d’IA. [Conditions](/terms) · [Confidentialité](/privacy)',
+    agreeAndSummarize: 'Accepter et résumer',
     signInTitle: 'Gratuit avec un compte Google',
     summariesMonthly: 'résumés par IA chaque mois',
     questionsMonthly: 'questions chaque mois',
@@ -250,6 +265,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Аккаунт',
     guestLeft: 'Осталось бесплатных сводок: {left} из {limit}. Вход не нужен.',
     guestUsedUp: 'Бесплатные сводки закончились.',
+    guestData:
+      'Для сводки ссылка, название и комментарии этого видео отправляются на наш сервер и в ИИ-сервис. [Условия](/terms) · [Политика данных](/privacy)',
+    agreeAndSummarize: 'Согласиться и суммировать',
     signInTitle: 'Бесплатно с аккаунтом Google',
     summariesMonthly: 'сводки от ИИ каждый месяц',
     questionsMonthly: 'вопросов каждый месяц',
@@ -294,6 +312,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: '账户',
     guestLeft: '剩余免费摘要：{left}/{limit}。无需登录。',
     guestUsedUp: '免费摘要已用完。',
+    guestData:
+      '为了撰写总结，此视频的链接、标题和评论会发送到我们的服务器和一项 AI 服务。[条款](/terms) · [隐私政策](/privacy)',
+    agreeAndSummarize: '同意并总结',
     signInTitle: '使用 Google 账号，免费获得',
     summariesMonthly: '次 AI 摘要，每月',
     questionsMonthly: '次提问，每月',
@@ -335,6 +356,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'アカウント',
     guestLeft: '無料の要約は残り {left}/{limit} 回。ログイン不要です。',
     guestUsedUp: '無料の要約を使い切りました。',
+    guestData:
+      '要約のため、この動画のリンク、タイトル、コメントは当社のサーバーと AI サービスに送られます。[利用規約](/terms) · [プライバシーポリシー](/privacy)',
+    agreeAndSummarize: '同意して要約',
     signInTitle: 'Google アカウントで無料',
     summariesMonthly: '回の AI 要約(毎月)',
     questionsMonthly: '回の質問(毎月)',
@@ -376,6 +400,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: '계정',
     guestLeft: '남은 무료 요약: {left}/{limit}. 로그인이 필요 없습니다.',
     guestUsedUp: '무료 요약을 모두 사용했습니다.',
+    guestData:
+      '요약을 위해 이 동영상의 링크, 제목, 댓글이 당사 서버와 AI 서비스로 전송됩니다. [이용약관](/terms) · [개인정보처리방침](/privacy)',
+    agreeAndSummarize: '동의하고 요약',
     signInTitle: 'Google 계정으로 무료',
     summariesMonthly: '회 AI 요약, 매월',
     questionsMonthly: '회 질문, 매월',
@@ -419,6 +446,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Conta',
     guestLeft: 'Resumos grátis restantes: {left} de {limit}. Sem iniciar sessão.',
     guestUsedUp: 'Já usou os seus resumos grátis.',
+    guestData:
+      'Para o resumo, o link, o título e os comentários deste vídeo são enviados ao nosso servidor e a um serviço de IA. [Termos](/terms) · [Política de privacidade](/privacy)',
+    agreeAndSummarize: 'Aceitar e resumir',
     signInTitle: 'Grátis com uma conta Google',
     summariesMonthly: 'resumos com IA todos os meses',
     questionsMonthly: 'perguntas todos os meses',
@@ -464,6 +494,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Account',
     guestLeft: 'Riassunti gratuiti rimasti: {left} su {limit}. Senza accedere.',
     guestUsedUp: 'Hai usato i tuoi riassunti gratuiti.',
+    guestData:
+      'Per il riassunto, il link, il titolo e i commenti di questo video vengono inviati al nostro server e a un servizio di IA. [Termini](/terms) · [Informativa sulla privacy](/privacy)',
+    agreeAndSummarize: 'Accetta e riassumi',
     signInTitle: 'Gratis con un account Google',
     summariesMonthly: 'riassunti con IA ogni mese',
     questionsMonthly: 'domande ogni mese',
@@ -510,6 +543,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'खाता',
     guestLeft: 'बचे हुए मुफ़्त सारांश: {limit} में से {left}। साइन इन ज़रूरी नहीं।',
     guestUsedUp: 'आपने अपने मुफ़्त सारांश इस्तेमाल कर लिए हैं।',
+    guestData:
+      'सारांश के लिए इस वीडियो का लिंक, शीर्षक और टिप्पणियाँ हमारे सर्वर और एक AI सेवा को भेजी जाती हैं। [शर्तें](/terms) · [गोपनीयता नीति](/privacy)',
+    agreeAndSummarize: 'सहमत हों और सारांश पाएँ',
     signInTitle: 'Google खाते के साथ मुफ़्त',
     summariesMonthly: 'AI सारांश, हर महीने',
     questionsMonthly: 'सवाल, हर महीने',
@@ -556,6 +592,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Akun',
     guestLeft: 'Sisa ringkasan gratis: {left} dari {limit}. Tanpa masuk.',
     guestUsedUp: 'Ringkasan gratis Anda sudah habis.',
+    guestData:
+      'Untuk ringkasan, tautan, judul, dan komentar video ini dikirim ke server kami dan layanan AI. [Ketentuan](/terms) · [Kebijakan privasi](/privacy)',
+    agreeAndSummarize: 'Setuju dan ringkas',
     signInTitle: 'Gratis dengan akun Google',
     summariesMonthly: 'ringkasan AI setiap bulan',
     questionsMonthly: 'pertanyaan setiap bulan',
@@ -602,6 +641,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Tài khoản',
     guestLeft: 'Còn {left}/{limit} bản tóm tắt miễn phí. Không cần đăng nhập.',
     guestUsedUp: 'Bạn đã dùng hết bản tóm tắt miễn phí.',
+    guestData:
+      'Để viết bản tóm tắt, liên kết, tiêu đề và bình luận của video này được gửi tới máy chủ của chúng tôi và một dịch vụ AI. [Điều khoản](/terms) · [Quyền riêng tư](/privacy)',
+    agreeAndSummarize: 'Đồng ý và tóm tắt',
     signInTitle: 'Miễn phí với tài khoản Google',
     summariesMonthly: 'bản tóm tắt AI mỗi tháng',
     questionsMonthly: 'câu hỏi mỗi tháng',
@@ -647,6 +689,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Обліковий запис',
     guestLeft: 'Залишилося безкоштовних підсумків: {left} з {limit}. Вхід не потрібен.',
     guestUsedUp: 'Безкоштовні підсумки закінчилися.',
+    guestData:
+      'Для підсумку посилання, назва й коментарі цього відео надсилаються на наш сервер і до ШІ-сервісу. [Умови](/terms) · [Політика конфіденційності](/privacy)',
+    agreeAndSummarize: 'Погодитися й підсумувати',
     signInTitle: 'Безкоштовно з акаунтом Google',
     summariesMonthly: 'підсумки від ШІ щомісяця',
     questionsMonthly: 'запитань щомісяця',
@@ -692,6 +737,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Konto',
     guestLeft: 'Pozostałe darmowe podsumowania: {left} z {limit}. Bez logowania.',
     guestUsedUp: 'Darmowe podsumowania zostały wykorzystane.',
+    guestData:
+      'Aby powstało podsumowanie, link, tytuł i komentarze tego filmu trafiają na nasz serwer i do usługi AI. [Regulamin](/terms) · [Polityka prywatności](/privacy)',
+    agreeAndSummarize: 'Zaakceptuj i podsumuj',
     signInTitle: 'Za darmo z kontem Google',
     summariesMonthly: 'podsumowania AI co miesiąc',
     questionsMonthly: 'pytań co miesiąc',
@@ -737,6 +785,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'Account',
     guestLeft: 'Nog {left} van {limit} gratis samenvattingen. Zonder inloggen.',
     guestUsedUp: 'Je hebt je gratis samenvattingen gebruikt.',
+    guestData:
+      'Voor de samenvatting gaan de link, titel en reacties van deze video naar onze server en een AI-dienst. [Voorwaarden](/terms) · [Privacybeleid](/privacy)',
+    agreeAndSummarize: 'Akkoord en samenvatten',
     signInTitle: 'Gratis met een Google-account',
     summariesMonthly: 'AI-samenvattingen per maand',
     questionsMonthly: 'vragen per maand',
@@ -785,6 +836,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'حساب',
     guestLeft: 'خلاصه‌های رایگان باقی‌مانده: {left} از {limit}. نیازی به ورود نیست.',
     guestUsedUp: 'خلاصه‌های رایگان شما تمام شده است.',
+    guestData:
+      'برای نوشتن خلاصه، پیوند، عنوان و دیدگاه‌های این ویدیو به سرور ما و یک سرویس هوش مصنوعی فرستاده می‌شوند. [شرایط](/terms) · [سیاست حریم خصوصی](/privacy)',
+    agreeAndSummarize: 'موافقم، خلاصه کن',
     signInTitle: 'رایگان با حساب Google',
     summariesMonthly: 'خلاصه هوش مصنوعی در ماه',
     questionsMonthly: 'پرسش در ماه',
@@ -827,6 +881,9 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     account: 'חשבון',
     guestLeft: 'סיכומים חינם שנותרו: {left} מתוך {limit}. בלי להתחבר.',
     guestUsedUp: 'השתמשת בכל הסיכומים החינמיים.',
+    guestData:
+      'לכתיבת הסיכום, הקישור, הכותרת והתגובות של הסרטון הזה נשלחים לשרת שלנו ולשירות AI. [תנאים](/terms) · [מדיניות הפרטיות](/privacy)',
+    agreeAndSummarize: 'אישור וסיכום',
     signInTitle: 'חינם עם חשבון Google',
     summariesMonthly: 'סיכומי AI בכל חודש',
     questionsMonthly: 'שאלות בכל חודש',

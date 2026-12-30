@@ -39,10 +39,12 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 
 ## What people are asked
 
-- **Guests are not asked anything, and see no notice.** Everything works right away.
-  Loading, sorting, searching and exporting comments stay in the browser. Pressing
-  **Summarize all comments** sends the video's title and comments to our server and an AI
-  service. The privacy policy and the store listing say so.
+- **Guests are asked once, at their first summary.** Loading, sorting, searching and
+  exporting comments work right away and stay in the browser, so nothing is asked for them.
+  Above the button for a summary, one sentence says what is sent and to whom, with links to
+  the terms and the privacy policy, and the button reads **Agree and summarize**. After that
+  it is **Summarize all comments**. The answer is kept in the browser (`lib/consent.ts`), and
+  the background sends nothing for a guest without it.
 - **First sign-in:** one checkbox below the Google button, with links to the terms and the
   privacy policy. It is asked once and kept in the browser (`lib/consent.ts`), and the
   background starts no sign-in without it. Whoever agreed in an earlier version is not
