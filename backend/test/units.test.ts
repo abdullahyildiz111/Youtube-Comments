@@ -194,10 +194,21 @@ describe('limits', () => {
 
 describe('config', () => {
   it('falls back to safe values when a setting is not a usable number', () => {
-    const config = readConfig({ DAILY_AI_CALL_LIMIT: 'lots', AI_MAX_CONCURRENT: '0', AI_REQUEST_GAP_MS: '0' });
-    assert.equal(config.dailyAiCallLimit, 500);
+    const config = readConfig({ RATE_LIMIT_PER_MINUTE: 'lots', AI_MAX_CONCURRENT: '0', AI_REQUEST_GAP_MS: '0' });
+    assert.equal(config.rateLimitPerMinute, 5);
     assert.equal(config.aiMaxConcurrent, 4);
     assert.equal(config.aiRequestGapMs, 0);
+  });
+
+  it('limits the whole service only when asked to', () => {
+    const limits = (env: NodeJS.ProcessEnv) => {
+      const { dailyAiCallLimit, monthlyAiBudgetUsd } = readConfig(env);
+      return [dailyAiCallLimit, monthlyAiBudgetUsd];
+    };
+    assert.deepEqual(limits({}), [Infinity, Infinity]);
+    assert.deepEqual(limits({ DAILY_AI_CALL_LIMIT: '', MONTHLY_AI_BUDGET_USD: ' ' }), [Infinity, Infinity]);
+    assert.deepEqual(limits({ DAILY_AI_CALL_LIMIT: '0', MONTHLY_AI_BUDGET_USD: '0' }), [Infinity, Infinity]);
+    assert.deepEqual(limits({ DAILY_AI_CALL_LIMIT: '500', MONTHLY_AI_BUDGET_USD: '0.5' }), [500, 0.5]);
   });
 
   it('finds the service and its key from the name of the model', () => {

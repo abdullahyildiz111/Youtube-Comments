@@ -31,6 +31,7 @@ const REQUESTS_PER_ADDRESS_PER_MINUTE = 60;
 
 // People who have not signed in can use this part of the AI's daily calls and
 // monthly money at most. Whoever abuses that cannot take the AI from the others.
+// Half of no limit is no limit, so then only the limit per address is left.
 const GUEST_SHARE = 0.5;
 
 const EXTENSION_ORIGIN = /^(?:chrome|moz|safari-web)-extension:\/\//;

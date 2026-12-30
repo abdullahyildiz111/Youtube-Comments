@@ -87,6 +87,20 @@ describe('monthly budget', () => {
     assert.equal(await budget.isBelow(0.5, 30), false);
   });
 
+  it('refuses nobody without a limit, and still adds up what was spent', async () => {
+    const saved: number[] = [];
+    const budget = new MonthlyBudget(Infinity, {
+      load: async () => 5,
+      save: async (_month, microUsd) => void saved.push(microUsd),
+    });
+    assert.equal(await budget.isBelow(0.5, 1e12), true);
+    (await reserveCall(budget, 1e12))(1e11);
+    (await reserveCall(budget, 1e12))(1);
+    assert.equal(await budget.isBelow(0.5, 1e12), true);
+    await sleep(10);
+    assert.equal(saved.at(-1), 1e11 + 6);
+  });
+
   it('continues from the saved amount, and saves the newest total', async () => {
     const saved: number[] = [];
     const store: SpendStore = {

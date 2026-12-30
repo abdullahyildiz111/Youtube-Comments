@@ -6,6 +6,7 @@ import { loadLocalEnv } from './env.js';
 loadLocalEnv();
 
 const config = readConfig(process.env);
+const orNone = (limit: number) => (limit === Infinity ? 'unlimited' : String(limit));
 
 serve(
   {
@@ -16,6 +17,10 @@ serve(
   (info) => {
     console.log(
       `Summary API listening on http://localhost:${info.port}, using ${config.aiModel}`,
+    );
+    // A limit with a typo in it counts as missing, and this is where that shows.
+    console.log(
+      `AI limits for the whole service: ${orNone(config.dailyAiCallLimit)} calls a day, ${orNone(config.monthlyAiBudgetUsd)} US dollars a month`,
     );
     if (!config.aiApiKey) {
       console.warn(`${missingKeyMessage(config)} POST /summarize will return 503.`);

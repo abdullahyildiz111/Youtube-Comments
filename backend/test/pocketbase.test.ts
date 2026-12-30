@@ -299,6 +299,15 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal((await summarize(money, '')).body.code, 'SIGN_IN');
   });
 
+  it('lets visitors in when the whole service has no limits', async () => {
+    const { dailyAiCallLimit, monthlyAiBudgetUsd } = readConfig({});
+    assert.deepEqual([dailyAiCallLimit, monthlyAiBudgetUsd], [Infinity, Infinity]);
+    const api = await startApi({ dailyAiCallLimit, monthlyAiBudgetUsd, guestSummariesPerAddress: 3 });
+    const statuses = [];
+    for (let index = 0; index < 4; index += 1) statuses.push((await summarize(api, '')).status);
+    assert.deepEqual(statuses, [200, 200, 200, 401], 'only the limit per address is left');
+  });
+
   it('holds the free limits, also when requests arrive together or the API restarts', async () => {
     const api = await startApi();
     const { token } = (await signIn(api, 'grace')).body;

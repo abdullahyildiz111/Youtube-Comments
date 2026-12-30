@@ -45,9 +45,9 @@ export interface AppConfig {
   dailyLimitPerClient: number;
   /** With accounts, summaries one address may get per UTC month without signing in. */
   guestSummariesPerAddress: number;
-  /** AI calls the whole service may make per UTC day. */
+  /** AI calls the whole service may make per UTC day. Infinity unless it is set. */
   dailyAiCallLimit: number;
-  /** What the AI may cost per calendar month, in US dollars. This is the spending cap. */
+  /** What the AI may cost the whole service per UTC month, in US dollars. Infinity unless it is set. */
   monthlyAiBudgetUsd: number;
   /**
    * US dollars per million tokens. What Gemini costs, so change them with the
@@ -120,8 +120,9 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     rateLimitPerMinute: wholeNumber(env.RATE_LIMIT_PER_MINUTE, 5, 1),
     dailyLimitPerClient: wholeNumber(env.DAILY_LIMIT_PER_IP, 50, 1),
     guestSummariesPerAddress: wholeNumber(env.GUEST_SUMMARIES_PER_IP, 10, 0),
-    dailyAiCallLimit: wholeNumber(env.DAILY_AI_CALL_LIMIT, 500, 0),
-    monthlyAiBudgetUsd: amount(env.MONTHLY_AI_BUDGET_USD, 5),
+    // Safety switches for the whole service. They are off when missing or 0.
+    dailyAiCallLimit: wholeNumber(env.DAILY_AI_CALL_LIMIT, 0, 0) || Infinity,
+    monthlyAiBudgetUsd: amount(env.MONTHLY_AI_BUDGET_USD, 0) || Infinity,
     aiInputPrice: amount(env.AI_INPUT_PRICE, 0.3),
     aiOutputPrice: amount(env.AI_OUTPUT_PRICE, 2.5),
     trustedProxyHops: wholeNumber(env.TRUSTED_PROXY_HOPS, 1, 0),
