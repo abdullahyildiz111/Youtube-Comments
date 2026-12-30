@@ -37,6 +37,7 @@ import {
 } from '@/lib/innertube-comments';
 import { getCloudSummaryErrorMessage } from '@/lib/cloud-summarizer';
 import { PageAi, type CapturedVideo } from '@/lib/page-ai';
+import { readPinnedLabel } from '@/lib/pinned-badge';
 import { isReplyLanguageCode } from '@/lib/languages';
 import { ACCOUNT_KEY } from '@/lib/account';
 import { whenOpened } from '@/lib/consent';
@@ -425,9 +426,7 @@ export default defineContentScript({
         canonicalDomCommentId(permalinkId) ??
         canonicalDomCommentId(explicitId) ??
         getFallbackId(renderer);
-      const pinnedBadge = renderer.querySelector(
-        'ytd-pinned-comment-badge-renderer, #pinned-comment-badge',
-      );
+      const pinnedLabel = readPinnedLabel(renderer);
       const authorElement =
         renderer.querySelector<HTMLAnchorElement>('#author-text[href]');
       const avatarElement = renderer.querySelector<HTMLImageElement>(
@@ -454,8 +453,8 @@ export default defineContentScript({
         isReply: Boolean(
           renderer.closest('ytd-comment-replies-renderer, #replies'),
         ),
-        isPinned: Boolean(pinnedBadge),
-        pinnedLabel: normalizeText(pinnedBadge?.textContent) || null,
+        isPinned: pinnedLabel !== null,
+        pinnedLabel,
         isCreatorHearted: Boolean(
           renderer.querySelector('#creator-heart, ytd-creator-heart-renderer'),
         ),
