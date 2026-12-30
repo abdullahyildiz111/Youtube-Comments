@@ -22,6 +22,11 @@ serve(
     console.log(
       `AI limits for the whole service: ${orNone(config.dailyAiCallLimit)} calls a day, ${orNone(config.monthlyAiBudgetUsd)} US dollars a month`,
     );
+    if (config.pocketBaseUrl) {
+      console.log(
+        `Paid plan, per person and month: ${config.paidMonthlyActions} actions, ${config.paidMonthlyAiUsd} US dollars of AI`,
+      );
+    }
     if (!config.aiApiKey) {
       console.warn(`${missingKeyMessage(config)} POST /summarize will return 503.`);
     }

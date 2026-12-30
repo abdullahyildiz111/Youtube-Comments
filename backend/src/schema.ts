@@ -92,6 +92,8 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
         { name: 'month', type: 'text', required: true },
         { name: 'summaries', type: 'number', onlyInt: true, min: 0 },
         { name: 'questions', type: 'number', onlyInt: true, min: 0 },
+        // What the AI cost for them, in millionths of a US dollar. Counted on the paid plan.
+        { name: 'micro_usd', type: 'number', onlyInt: true, min: 0 },
         ...TIMESTAMPS,
       ],
       indexes: ['CREATE UNIQUE INDEX idx_ai_usage_user_month ON ai_usage (user, month)'],

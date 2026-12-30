@@ -5,6 +5,8 @@ export type AiErrorCode =
   | 'DAILY_LIMIT'
   /** The service has spent what it may spend this month. */
   | 'MONTHLY_BUDGET'
+  /** One account has cost what it may cost this month. */
+  | 'ACCOUNT_BUDGET'
   | 'TIMEOUT'
   | 'EMPTY'
   /** The model reads less text at once than it was given. */

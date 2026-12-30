@@ -205,6 +205,11 @@ describe('config', () => {
     assert.deepEqual([undefined, '', '0', 'many', '300'].map(actions), [5_000, 5_000, 5_000, 5_000, 300]);
   });
 
+  it('lets the AI cost 100 dollars for a paid account unless told otherwise', () => {
+    const cap = (value?: string) => readConfig({ PAID_MONTHLY_AI_USD: value }).paidMonthlyAiUsd;
+    assert.deepEqual([undefined, '', '0', '$50', '-1', '12.5'].map(cap), [100, 100, 100, 100, 100, 12.5]);
+  });
+
   it('limits the whole service only when asked to', () => {
     const limits = (env: NodeJS.ProcessEnv) => {
       const { dailyAiCallLimit, monthlyAiBudgetUsd } = readConfig(env);

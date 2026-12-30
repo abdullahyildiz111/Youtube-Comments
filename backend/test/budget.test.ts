@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Allowance } from '../src/allowance.js';
-import { MonthlyBudget, type SpendStore } from '../src/budget.js';
+import { AccountBudgets, MonthlyBudget, reserveInAll, type SpendStore } from '../src/budget.js';
 import { AiError } from '../src/errors.js';
 import { UsageCounter } from '../src/limits.js';
 import { FREE_LIMITS, isAllowed, monthKey, nextMonth } from '../src/plans.js';
@@ -128,10 +128,70 @@ describe('monthly budget', () => {
   });
 });
 
-describe('allowance', () => {
-  const isError = (code: string) => (error: unknown) =>
-    error instanceof AiError && error.code === code;
+const isError = (code: string) => (error: unknown) =>
+  error instanceof AiError && error.code === code;
 
+describe('account budgets', () => {
+  /** Keeps what every account has cost, like the database does. */
+  const memory = () => {
+    const spent = new Map<string, number>();
+    const budgets = (limit: number) =>
+      new AccountBudgets(limit, (id) => ({
+        load: async (month) => spent.get(`${id} ${month}`) ?? 0,
+        save: async (month, microUsd) => void spent.set(`${id} ${month}`, microUsd),
+      }));
+    return { spent, budgets };
+  };
+
+  it('limit each account by itself, also after a restart', async () => {
+    const { spent, budgets } = memory();
+    const before = budgets(100);
+    const reservation = await before.of('ada').reserve(60);
+    await assert.rejects(before.of('ada').reserve(41), isError('ACCOUNT_BUDGET'));
+    await before.of('grace').reserve(100);
+    (await reservation.take(60))(50);
+    reservation.release();
+    await sleep(10);
+    assert.deepEqual([...spent], [[`ada ${monthKey()}`, 50]]);
+
+    const after = budgets(100);
+    await assert.rejects(after.of('ada').reserve(51), isError('ACCOUNT_BUDGET'));
+    await after.of('ada').reserve(50);
+  });
+
+  it('are filled together with the budget of the service, or not at all', async () => {
+    const account = memory().budgets(100).of('ada');
+    const service = new MonthlyBudget(70);
+    await assert.rejects(reserveInAll([account, service], 80), isError('MONTHLY_BUDGET'));
+    await assert.rejects(reserveInAll([account, service], 101), isError('ACCOUNT_BUDGET'));
+
+    // Nothing was kept. What a call did cost counts in both, and the rest comes back.
+    const reservation = await reserveInAll([account, service], 70);
+    (await reservation.take(30))(10);
+    // 60 are left of the reservation, and the service has no more than that.
+    await assert.rejects(reservation.take(61), isError('MONTHLY_BUDGET'));
+    (await reservation.take(60))(5);
+    reservation.release();
+    await assert.rejects(account.reserve(86), isError('ACCOUNT_BUDGET'));
+    (await account.reserve(85)).release();
+    await assert.rejects(service.reserve(56), isError('MONTHLY_BUDGET'));
+    (await service.reserve(55)).release();
+  });
+
+  it('stop work that needs more than was set aside for it', async () => {
+    const accountBudget = memory().budgets(25).of('ada');
+    const sources = { budget: new MonthlyBudget(Infinity), dailyCalls: new UsageCounter(Infinity), accountBudget };
+    await assert.rejects(Allowance.open(sources, { calls: 1, ceiling: 26 }), isError('ACCOUNT_BUDGET'));
+    const allowance = await Allowance.open(sources, { calls: 1, ceiling: 10 });
+    (await allowance.startCall(10))();
+    (await allowance.startCall(10))();
+    await assert.rejects(allowance.startCall(10), isError('ACCOUNT_BUDGET'));
+    allowance.close();
+    (await accountBudget.reserve(5)).release();
+  });
+});
+
+describe('allowance', () => {
   it('takes everything at the start, and gives back what was not used', async () => {
     const budget = new MonthlyBudget(100);
     const dailyCalls = new UsageCounter(10);

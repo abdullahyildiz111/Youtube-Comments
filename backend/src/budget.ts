@@ -20,6 +20,11 @@ export interface Reservation {
   release(): void;
 }
 
+const REACHED = {
+  MONTHLY_BUDGET: 'MONTHLY_AI_BUDGET_USD reached. No more AI calls until next month.',
+  ACCOUNT_BUDGET: 'An account reached PAID_MONTHLY_AI_USD. It gets no more AI calls until next month.',
+};
+
 /** Stops AI calls once a calendar month (UTC) has cost the set amount. */
 export class MonthlyBudget {
   private month = '';
@@ -32,6 +37,7 @@ export class MonthlyBudget {
   constructor(
     private readonly limitMicroUsd: number,
     private readonly store?: SpendStore,
+    private readonly errorCode: keyof typeof REACHED = 'MONTHLY_BUDGET',
   ) {}
 
   /**
@@ -79,8 +85,8 @@ export class MonthlyBudget {
   private async setAside(amount: number): Promise<void> {
     await this.openMonth();
     if (this.spent + this.reserved + amount > this.limitMicroUsd) {
-      console.error('MONTHLY_AI_BUDGET_USD reached. No more AI calls until next month.');
-      throw new AiError('MONTHLY_BUDGET');
+      console.error(REACHED[this.errorCode]);
+      throw new AiError(this.errorCode);
     }
     this.reserved += amount;
   }
@@ -106,6 +112,68 @@ export class MonthlyBudget {
       .then(() => (month === this.month ? store.save(month, this.spent) : undefined))
       .catch((error: unknown) => console.error('The AI spend could not be saved', error));
   }
+}
+
+/** A budget of its own for every account, each with the same limit. */
+export class AccountBudgets {
+  // They stay in memory, which is little for each person with a paid plan.
+  private readonly budgets = new Map<string, MonthlyBudget>();
+
+  constructor(
+    private readonly limitMicroUsd: number,
+    private readonly storeOf: (accountId: string) => SpendStore,
+  ) {}
+
+  of(accountId: string): MonthlyBudget {
+    let budget = this.budgets.get(accountId);
+    if (!budget) {
+      budget = new MonthlyBudget(this.limitMicroUsd, this.storeOf(accountId), 'ACCOUNT_BUDGET');
+      this.budgets.set(accountId, budget);
+    }
+    return budget;
+  }
+}
+
+/** Sets the same money aside in every budget, or in none if one of them has too little left. */
+export async function reserveInAll(
+  budgets: MonthlyBudget[],
+  ceiling: number,
+): Promise<Reservation> {
+  const reservations = await allOrNone(
+    budgets,
+    (budget) => budget.reserve(ceiling),
+    (reservation) => reservation.release(),
+  );
+  return {
+    take: async (callCeiling) => {
+      const settles = await allOrNone(
+        reservations,
+        (reservation) => reservation.take(callCeiling),
+        (settle) => settle(0),
+      );
+      return (microUsd) => {
+        for (const settle of settles) settle(microUsd);
+      };
+    },
+    release: () => {
+      for (const reservation of reservations) reservation.release();
+    },
+  };
+}
+
+async function allOrNone<T, R>(
+  items: T[],
+  take: (item: T) => Promise<R>,
+  undo: (taken: R) => void,
+): Promise<R[]> {
+  const taken: R[] = [];
+  try {
+    for (const item of items) taken.push(await take(item));
+  } catch (error) {
+    for (const result of taken) undo(result);
+    throw error;
+  }
+  return taken;
 }
 
 export function pocketBaseSpendStore(pocketBase: PocketBase): SpendStore {

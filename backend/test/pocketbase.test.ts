@@ -96,6 +96,26 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   const account = async (api: string, token: string) =>
     (await send('GET', `${api}/account`, undefined, `Bearer ${token}`)).body.account;
 
+  const itemsOf = async (collection: string, filter = '') =>
+    (
+      await send(
+        'GET',
+        `${pocketBaseUrl}/api/collections/${collection}/records${filter && `?filter=(${filter})`}`,
+        undefined,
+        serviceToken,
+      )
+    ).body.items as Array<Record<string, any>>;
+
+  /** Signs in someone new, with the paid plan. */
+  async function signInPaid(api: string, name: string): Promise<{ token: string; userId: string }> {
+    const { token } = (await signIn(api, name)).body;
+    const userId: string = (await itemsOf('users', `email='${name}@example.com'`))[0]!.id;
+    const plan = { user: userId, paid_until: new Date(Date.now() + 3_600_000).toISOString() };
+    const records = `${pocketBaseUrl}/api/collections/subscriptions/records`;
+    assert.equal((await send('POST', records, plan, serviceToken)).status, 200);
+    return { token, userId };
+  }
+
   before(async () => {
     const google = createServer(async (request, response) => {
       let body = '';
@@ -507,6 +527,63 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal(reply.status, 503);
     assert.match(reply.body.error!, /limit for this month/);
     assert.equal((await account(nearlySpent, token)).used.summaries, 1);
+  });
+
+  it('stops a paid account at its own cost limit, remembers it, and leaves everyone else alone', async () => {
+    const api = await startApi();
+    const { token, userId } = await signInPaid(api, 'barbara-l');
+    const usage = async () => (await itemsOf('ai_usage', `user='${userId}'`))[0]!;
+    assert.equal((await summarize(api, token)).status, 200);
+    assert.equal((await ask(api, token)).status, 200);
+    await sleep(200);
+    // Twice 10,000 tokens in at $0.30 and 400 out at $2.50 per million.
+    const { micro_usd, summaries, questions } = await usage();
+    assert.deepEqual({ micro_usd, summaries, questions }, { micro_usd: 8_000, summaries: 1, questions: 1 });
+
+    // Room for what was spent, but not for the most another call may cost.
+    const restarted = await startApi({ paidMonthlyAiUsd: 0.011 });
+    for (const refused of [await summarize(restarted, token), await ask(restarted, token)]) {
+      assert.equal(refused.status, 402);
+      assert.equal(refused.body.code, 'COST_LIMIT');
+      assert.equal(
+        refused.body.error,
+        'You have reached the AI cost limit of your plan for this month. It resets next month.',
+      );
+    }
+    const now = await usage();
+    assert.deepEqual([now.micro_usd, now.summaries, now.questions], [8_000, 1, 1], 'nothing was counted');
+
+    // Another paid account, a free one and a visitor.
+    const other = await signInPaid(restarted, 'karen');
+    assert.equal((await summarize(restarted, other.token)).status, 200);
+    const free = (await signIn(restarted, 'annie')).body.token;
+    assert.equal((await summarize(restarted, free)).status, 200);
+    assert.equal((await summarize(restarted, '')).status, 200);
+  });
+
+  it('adds the cost to counts from before, and keeps them', async () => {
+    const api = await startApi();
+    const { token, userId } = await signInPaid(api, 'joan');
+    await summarize(api, token);
+    await sleep(200);
+    const path = `${pocketBaseUrl}/api/collections/ai_usage`;
+    const { fields } = (await send('GET', path, undefined, serviceToken)).body as unknown as {
+      fields: Array<{ name: string }>;
+    };
+    const old = fields.filter(({ name }) => name !== 'micro_usd');
+    assert.equal(old.length, fields.length - 1);
+    assert.equal((await send('PATCH', path, { fields: old }, serviceToken)).status, 200);
+    const before = await itemsOf('ai_usage');
+    assert.ok(before.length > 1 && before.every((record) => !('micro_usd' in record)));
+
+    const updated = await startApi();
+    assert.equal((await account(updated, token)).used.summaries, 1);
+    const after = await itemsOf('ai_usage');
+    assert.deepEqual(after, before.map((record) => ({ ...record, micro_usd: 0 })));
+    assert.equal((await summarize(updated, token)).status, 200);
+    await sleep(200);
+    const [counts] = await itemsOf('ai_usage', `user='${userId}'`);
+    assert.deepEqual([counts!.micro_usd, counts!.summaries], [4_000, 2]);
   });
 
   it('switches on nightly backups, and leaves a schedule someone chose alone', async () => {

@@ -9,6 +9,7 @@ import {
   type PlanName,
   type Usage,
 } from './plans.js';
+import type { SpendStore } from './budget.js';
 import type { SubscriptionChange } from './paddle.js';
 import { PocketBaseError, type PocketBase } from './pocketbase.js';
 import { prepareDatabase } from './schema.js';
@@ -183,6 +184,28 @@ export class Accounts {
       const month = monthKey();
       await this.count(user, month, await this.usage(user, month), kind, -1);
     });
+  }
+
+  /** Keeps what the AI cost for one person next to their counts, so it is deleted with them. */
+  spendStore(userId: string): SpendStore {
+    return {
+      load: async (month) => {
+        const record = await this.pocketBase.find<{ micro_usd?: number }>(
+          `collections/ai_usage/records/${recordId(userId, month)}`,
+        );
+        return record?.micro_usd ?? 0;
+      },
+      save: (month, microUsd) =>
+        this.inLine(userId, () =>
+          saveRecord(
+            this.pocketBase,
+            'ai_usage',
+            recordId(userId, month),
+            { micro_usd: microUsd },
+            { user: userId, month },
+          ),
+        ),
+    };
   }
 
   /** Stores what Paddle reported, unless something newer is already known. */
