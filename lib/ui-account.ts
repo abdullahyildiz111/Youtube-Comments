@@ -31,6 +31,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Bu ayki ücretsiz sorularınızın hepsini kullandınız.',
     allActionsUsed: 'Bu ayki yapay zeka işlemlerinizin hepsini kullandınız.',
     monthlyBudget: 'Yapay zeka hizmeti bu ayki sınırına ulaştı. Lütfen daha sonra tekrar deneyin.',
+    costLimit: 'Planınızın bu ayki yapay zeka maliyet sınırına ulaştınız. Sınır gelecek ay sıfırlanır.',
     accountsUnavailable: 'Hesaplar şu anda kullanılamıyor. Lütfen birazdan tekrar deneyin.',
     signInFailed: 'Giriş yapılamadı. Lütfen tekrar deneyin.',
     signInNotReady: 'Giriş henüz ayarlanmadı.',
@@ -85,6 +86,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'لقد استخدمت كل أسئلتك المجانية لهذا الشهر.',
     allActionsUsed: 'لقد استخدمت كل عمليات الذكاء الاصطناعي لهذا الشهر.',
     monthlyBudget: 'بلغت خدمة الذكاء الاصطناعي حدها لهذا الشهر. يُرجى المحاولة لاحقًا.',
+    costLimit: 'لقد بلغت حد تكلفة الذكاء الاصطناعي في خطتك لهذا الشهر. يُعاد ضبطه الشهر المقبل.',
     accountsUnavailable: 'الحسابات غير متاحة حاليًا. يُرجى المحاولة بعد قليل.',
     signInFailed: 'فشل تسجيل الدخول. يُرجى المحاولة مجددًا.',
     signInNotReady: 'لم يتم إعداد تسجيل الدخول بعد.',
@@ -143,6 +145,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allActionsUsed: 'Du hast alle KI-Aktionen für diesen Monat genutzt.',
     monthlyBudget:
       'Der KI-Dienst hat sein Limit für diesen Monat erreicht. Bitte versuche es später noch einmal.',
+    costLimit:
+      'Du hast das KI-Kostenlimit deines Tarifs für diesen Monat erreicht. Nächsten Monat beginnt es von vorn.',
     accountsUnavailable:
       'Konten sind gerade nicht verfügbar. Bitte versuche es gleich noch einmal.',
     signInFailed: 'Die Anmeldung ist fehlgeschlagen. Bitte versuche es noch einmal.',
@@ -202,6 +206,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Ya usaste todas tus preguntas gratuitas de este mes.',
     allActionsUsed: 'Ya usaste todas tus acciones de IA de este mes.',
     monthlyBudget: 'El servicio de IA alcanzó su límite de este mes. Inténtalo más tarde.',
+    costLimit:
+      'Has alcanzado el límite de coste de IA de tu plan para este mes. Se reinicia el próximo mes.',
     accountsUnavailable:
       'Las cuentas no están disponibles en este momento. Inténtalo de nuevo en unos instantes.',
     signInFailed: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
@@ -263,6 +269,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allActionsUsed: 'Vous avez utilisé toutes vos actions d’IA de ce mois-ci.',
     monthlyBudget:
       'Le service d’IA a atteint sa limite pour ce mois-ci. Veuillez réessayer plus tard.',
+    costLimit:
+      'Vous avez atteint la limite de coût d’IA de votre offre pour ce mois-ci. Elle est réinitialisée le mois prochain.',
     accountsUnavailable:
       'Les comptes ne sont pas disponibles pour le moment. Veuillez réessayer dans un instant.',
     signInFailed: 'La connexion a échoué. Veuillez réessayer.',
@@ -320,6 +328,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Вы использовали все бесплатные вопросы за этот месяц.',
     allActionsUsed: 'Вы использовали все действия ИИ за этот месяц.',
     monthlyBudget: 'ИИ-сервис исчерпал лимит на этот месяц. Повторите попытку позже.',
+    costLimit:
+      'Вы исчерпали лимит расходов на ИИ в вашем тарифе за этот месяц. Он обновится в следующем месяце.',
     accountsUnavailable: 'Аккаунты сейчас недоступны. Повторите попытку чуть позже.',
     signInFailed: 'Не удалось войти. Повторите попытку.',
     signInNotReady: 'Вход ещё не настроен.',
@@ -374,6 +384,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: '你本月的免费提问次数已用完。',
     allActionsUsed: '你本月的 AI 操作次数已用完。',
     monthlyBudget: 'AI 服务已达到本月上限，请稍后再试。',
+    costLimit: '你的方案本月的 AI 费用已达上限，下个月会重新计算。',
     accountsUnavailable: '账户功能目前不可用，请稍后再试。',
     signInFailed: '登录失败，请重试。',
     signInNotReady: '登录功能尚未设置。',
@@ -423,6 +434,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: '今月の無料の質問をすべて使い切りました。',
     allActionsUsed: '今月の AI 操作をすべて使い切りました。',
     monthlyBudget: 'AI サービスが今月の上限に達しました。しばらくしてからもう一度お試しください。',
+    costLimit: 'ご利用プランの今月の AI 費用の上限に達しました。来月リセットされます。',
     accountsUnavailable: 'アカウント機能は現在利用できません。少し待ってからもう一度お試しください。',
     signInFailed: 'ログインできませんでした。もう一度お試しください。',
     signInNotReady: 'ログインはまだ設定されていません。',
@@ -474,6 +486,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: '이번 달 무료 질문을 모두 사용했습니다.',
     allActionsUsed: '이번 달 AI 작업을 모두 사용했습니다.',
     monthlyBudget: 'AI 서비스가 이번 달 한도에 도달했습니다. 나중에 다시 시도해 주세요.',
+    costLimit: '요금제의 이번 달 AI 비용 한도에 도달했습니다. 다음 달에 초기화됩니다.',
     accountsUnavailable: '지금은 계정을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.',
     signInFailed: '로그인하지 못했습니다. 다시 시도해 주세요.',
     signInNotReady: '로그인이 아직 설정되지 않았습니다.',
@@ -527,6 +540,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Já usou todas as perguntas gratuitas deste mês.',
     allActionsUsed: 'Já usou todas as ações de IA deste mês.',
     monthlyBudget: 'O serviço de IA atingiu o limite deste mês. Tente novamente mais tarde.',
+    costLimit: 'Atingiu o limite de custo de IA do seu plano para este mês. É reposto no próximo mês.',
     accountsUnavailable: 'As contas não estão disponíveis agora. Tente novamente em instantes.',
     signInFailed: 'Não foi possível iniciar sessão. Tente novamente.',
     signInNotReady: 'O início de sessão ainda não está configurado.',
@@ -583,6 +597,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Hai usato tutte le domande gratuite di questo mese.',
     allActionsUsed: 'Hai usato tutte le azioni IA di questo mese.',
     monthlyBudget: 'Il servizio di IA ha raggiunto il limite di questo mese. Riprova più tardi.',
+    costLimit:
+      'Hai raggiunto il limite di costo IA del tuo piano per questo mese. Si azzera il mese prossimo.',
     accountsUnavailable: 'Gli account non sono disponibili al momento. Riprova tra poco.',
     signInFailed: 'Accesso non riuscito. Riprova.',
     signInNotReady: 'L’accesso non è ancora configurato.',
@@ -639,6 +655,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'आपने इस महीने के सभी मुफ़्त सवाल इस्तेमाल कर लिए हैं।',
     allActionsUsed: 'आपने इस महीने के सभी AI कार्य इस्तेमाल कर लिए हैं।',
     monthlyBudget: 'AI सेवा इस महीने की अपनी सीमा तक पहुँच गई है। कृपया बाद में फिर कोशिश करें।',
+    costLimit:
+      'आप इस महीने के लिए अपने प्लान की AI लागत सीमा तक पहुँच गए हैं। यह अगले महीने फिर से शुरू होगी।',
     accountsUnavailable: 'खाते अभी उपलब्ध नहीं हैं। कृपया थोड़ी देर में फिर कोशिश करें।',
     signInFailed: 'साइन इन नहीं हो सका। कृपया फिर कोशिश करें।',
     signInNotReady: 'साइन इन अभी सेट नहीं किया गया है।',
@@ -695,6 +713,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Anda sudah memakai semua pertanyaan gratis bulan ini.',
     allActionsUsed: 'Anda sudah memakai semua tindakan AI bulan ini.',
     monthlyBudget: 'Layanan AI sudah mencapai batas bulan ini. Silakan coba lagi nanti.',
+    costLimit:
+      'Anda sudah mencapai batas biaya AI paket Anda untuk bulan ini. Batas ini diatur ulang bulan depan.',
     accountsUnavailable: 'Akun sedang tidak tersedia. Silakan coba lagi sebentar lagi.',
     signInFailed: 'Gagal masuk. Silakan coba lagi.',
     signInNotReady: 'Fitur masuk belum disiapkan.',
@@ -751,6 +771,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Bạn đã dùng hết số câu hỏi miễn phí của tháng này.',
     allActionsUsed: 'Bạn đã dùng hết số lượt AI của tháng này.',
     monthlyBudget: 'Dịch vụ AI đã đạt giới hạn của tháng này. Vui lòng thử lại sau.',
+    costLimit:
+      'Bạn đã đạt giới hạn chi phí AI của gói trong tháng này. Giới hạn sẽ được đặt lại vào tháng sau.',
     accountsUnavailable: 'Tài khoản hiện không khả dụng. Vui lòng thử lại sau giây lát.',
     signInFailed: 'Đăng nhập không thành công. Vui lòng thử lại.',
     signInNotReady: 'Tính năng đăng nhập chưa được thiết lập.',
@@ -806,6 +828,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Ви використали всі безкоштовні запитання за цей місяць.',
     allActionsUsed: 'Ви використали всі дії ШІ за цей місяць.',
     monthlyBudget: 'ШІ-сервіс вичерпав ліміт на цей місяць. Спробуйте пізніше.',
+    costLimit:
+      'Ви вичерпали ліміт витрат на ШІ у вашому плані за цей місяць. Він оновиться наступного місяця.',
     accountsUnavailable: 'Облікові записи зараз недоступні. Спробуйте трохи згодом.',
     signInFailed: 'Не вдалося увійти. Спробуйте ще раз.',
     signInNotReady: 'Вхід ще не налаштовано.',
@@ -861,6 +885,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'Wykorzystano wszystkie darmowe pytania w tym miesiącu.',
     allActionsUsed: 'Wykorzystano wszystkie działania AI w tym miesiącu.',
     monthlyBudget: 'Usługa AI osiągnęła limit na ten miesiąc. Spróbuj ponownie później.',
+    costLimit:
+      'Osiągnięto limit kosztów AI w Twoim planie na ten miesiąc. Odnowi się w przyszłym miesiącu.',
     accountsUnavailable: 'Konta są teraz niedostępne. Spróbuj ponownie za chwilę.',
     signInFailed: 'Logowanie nie powiodło się. Spróbuj ponownie.',
     signInNotReady: 'Logowanie nie jest jeszcze skonfigurowane.',
@@ -917,6 +943,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allActionsUsed: 'Je hebt al je AI-acties voor deze maand gebruikt.',
     monthlyBudget:
       'De AI-dienst heeft de limiet voor deze maand bereikt. Probeer het later opnieuw.',
+    costLimit:
+      'Je hebt de AI-kostenlimiet van je abonnement voor deze maand bereikt. Volgende maand begint die opnieuw.',
     accountsUnavailable: 'Accounts zijn nu niet beschikbaar. Probeer het zo opnieuw.',
     signInFailed: 'Inloggen is mislukt. Probeer het opnieuw.',
     signInNotReady: 'Inloggen is nog niet ingesteld.',
@@ -974,6 +1002,8 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'همه پرسش‌های رایگان این ماه را استفاده کرده‌اید.',
     allActionsUsed: 'همه درخواست‌های هوش مصنوعی این ماه را استفاده کرده‌اید.',
     monthlyBudget: 'سرویس هوش مصنوعی به سقف این ماه رسیده است. لطفاً بعداً دوباره امتحان کنید.',
+    costLimit:
+      'به سقف هزینه هوش مصنوعی طرح خود برای این ماه رسیده‌اید. ماه آینده دوباره از نو شروع می‌شود.',
     accountsUnavailable: 'حساب‌ها اکنون در دسترس نیستند. لطفاً کمی بعد دوباره امتحان کنید.',
     signInFailed: 'ورود انجام نشد. لطفاً دوباره امتحان کنید.',
     signInNotReady: 'ورود هنوز راه‌اندازی نشده است.',
@@ -1026,6 +1056,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     allQuestionsUsed: 'ניצלתם את כל השאלות החינמיות לחודש זה.',
     allActionsUsed: 'ניצלתם את כל פעולות ה-AI לחודש זה.',
     monthlyBudget: 'שירות ה-AI הגיע למגבלה החודשית שלו. נסו שוב מאוחר יותר.',
+    costLimit: 'הגעתם למגבלת עלות ה-AI של התוכנית שלכם לחודש זה. היא מתאפסת בחודש הבא.',
     accountsUnavailable: 'החשבונות אינם זמינים כרגע. נסו שוב בעוד רגע.',
     signInFailed: 'ההתחברות נכשלה. נסו שוב.',
     signInNotReady: 'ההתחברות עדיין לא הוגדרה.',

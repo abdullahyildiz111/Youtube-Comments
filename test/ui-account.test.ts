@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { usageMeters } from '@/entrypoints/popup/AccountMenu';
 import type { AccountStatus } from '@/lib/account';
 import { UI_ACCOUNT } from '@/lib/ui-account';
-import { uiText } from '@/lib/ui-text';
+import { localizeMessage, uiText } from '@/lib/ui-text';
 
 const languages = ['en', ...Object.keys(UI_ACCOUNT)];
 
@@ -23,6 +23,21 @@ describe('texts about the plan', () => {
       expect(upgradeHint, language).toContain('{limit}');
       expect(usedActions, language).toContain('{limit}');
     }
+  });
+});
+
+describe('the message about the cost limit', () => {
+  // What backend/src/app.ts answers with the code COST_LIMIT.
+  const message =
+    'You have reached the AI cost limit of your plan for this month. It resets next month.';
+
+  it('is shown in the language of the person', () => {
+    expect(localizeMessage(message, uiText('en'))).toBe(message);
+    expect(localizeMessage(message, uiText('tr'))).toBe(
+      'Planınızın bu ayki yapay zeka maliyet sınırına ulaştınız. Sınır gelecek ay sıfırlanır.',
+    );
+    const shown = languages.map((language) => localizeMessage(message, uiText(language)));
+    expect(new Set(shown).size).toBe(languages.length);
   });
 });
 
