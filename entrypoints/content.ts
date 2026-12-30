@@ -20,6 +20,7 @@ import {
   type CommentSortOrder,
   type YouTubeComment,
   DEFAULT_COMMENT_SORT_ORDER,
+  attachmentText,
   canonicalYouTubeCommentId,
   flattenCommentThreads,
   getYouTubeVideoId,
@@ -384,10 +385,10 @@ export default defineContentScript({
       renderer: Element,
       rank: { order: CommentSortOrder; root: number | null; reply: number | null },
     ): YouTubeComment | null => {
-      const text = readText(renderer, [
-        '#content-text',
-        'yt-attributed-string#content-text',
-      ]);
+      const attachment = renderer.querySelector('ytw-comment-image-attachment-view-model');
+      const text =
+        readText(renderer, ['#content-text', 'yt-attributed-string#content-text']) ||
+        (attachment && attachmentText(attachment.querySelector('img')?.src ?? ''));
 
       if (!text) return null;
 

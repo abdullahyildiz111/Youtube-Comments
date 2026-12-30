@@ -1,6 +1,7 @@
 import {
   CRAWL_COMMENT_FUSE,
   CRAWL_PAGE_FUSE,
+  attachmentText,
   canonicalYouTubeCommentId,
   getYouTubeVideoId,
   parentCommentId,
@@ -719,7 +720,7 @@ function commentFromEntity(
     runsToText(content) ||
     readString(asRecord(content)?.content, asRecord(asRecord(content)?.content)?.content);
   const id = canonicalCommentId(properties?.commentId, payload.commentId, payload.key, payload.entityKey);
-  if (!text || !id) return null;
+  if (!id) return null;
 
   const channelId = readString(author?.channelId, author?.canonicalChannelId);
   const toolbarStateKey = readString(properties?.toolbarStateKey, payload.toolbarStateKey);
@@ -1090,6 +1091,41 @@ function repliesRendererOf(
 interface WalkedComment {
   id: string;
   replyToId: string | null;
+  surfaceKey: string;
+}
+
+// A comment can be only a GIF or a picture. Its text is then empty, and the
+// attachment sits on the comment's surface entity, which only the rendered
+// comment names. Comments that have neither are left out.
+function describeAttachments(
+  data: unknown,
+  walked: WalkedComment[],
+  comments: Map<string, YouTubeComment>,
+): void {
+  if (![...comments.values()].some((comment) => !comment.text)) return;
+
+  const attachments = new Map<string, string>();
+  const mutations =
+    asRecord(asRecord(asRecord(data)?.frameworkUpdates)?.entityBatchUpdate)
+      ?.mutations;
+  for (const mutation of Array.isArray(mutations) ? mutations : []) {
+    const record = asRecord(mutation);
+    const surface = asRecord(asRecord(record?.payload)?.commentSurfaceEntityPayload);
+    const attachment = asRecord(surface?.imageAttachmentViewModel);
+    if (!attachment) continue;
+    const image = asRecord(asRecord(attachment.commentImageAttachmentViewModel)?.image);
+    const key = readString(surface?.key, record?.entityKey);
+    if (key) attachments.set(key, attachmentText(readString(image?.imageFormatHint)));
+  }
+
+  for (const { id, surfaceKey } of walked) {
+    const comment = comments.get(id);
+    const text = attachments.get(surfaceKey);
+    if (comment && !comment.text && text) comments.set(id, { ...comment, text });
+  }
+  for (const [id, comment] of comments) {
+    if (!comment.text) comments.delete(id);
+  }
 }
 
 // YouTube returns a reply thread as a tree: each commentThreadRenderer carries
@@ -1157,7 +1193,11 @@ function walkCommentItems(
       if (!childOfParent) continue;
       seen.add(id);
       if (!isParent) {
-        into.push({ id, replyToId: parentId || null });
+        into.push({
+          id,
+          replyToId: parentId || null,
+          surfaceKey: readString(commentViewModelOf(record)?.commentSurfaceKey),
+        });
         for (const comment of commentsFromItems([record], Boolean(parentId))) {
           if (!comments.has(comment.id)) comments.set(comment.id, comment);
         }
@@ -1305,6 +1345,8 @@ function parseNextResponse(
       pushToken(pageTokens, token);
     }
   }
+
+  describeAttachments(data, walked, comments);
 
   for (const [id, label] of pinnedLabels) {
     const comment = comments.get(id);
