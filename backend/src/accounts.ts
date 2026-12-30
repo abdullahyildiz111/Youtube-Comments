@@ -13,6 +13,7 @@ import type { SpendStore } from './budget.js';
 import type { SubscriptionChange } from './paddle.js';
 import { PocketBaseError, type PocketBase } from './pocketbase.js';
 import { prepareDatabase } from './schema.js';
+import { OWNER_EMAIL_HASH, isOwnerEmail } from './owner.js';
 
 const PROVIDER = 'google';
 
@@ -37,6 +38,8 @@ export interface AccountStatus {
   billing?: 'buy' | 'manage';
   /** Actions a month the paid plan has. Comes with the offer to buy it. */
   paidActions?: number;
+  /** The owner's account, with every paid feature and no monthly limits. */
+  unlimited?: true;
 }
 
 export interface Subscription {
@@ -93,6 +96,7 @@ export class Accounts {
     private readonly pocketBase: PocketBase,
     private readonly paidActions: number,
     private readonly sellsPlans = false,
+    private readonly ownerEmailHash = OWNER_EMAIL_HASH,
   ) {
     this.limits = { free: FREE_LIMITS, paid: { total: paidActions } };
   }
@@ -154,27 +158,68 @@ export class Accounts {
     }
   }
 
+  /** Decided from the database on every request, never from what the client says. */
+  async isUnlimited(user: User): Promise<boolean> {
+    if (!isOwnerEmail(user.email, this.ownerEmailHash)) return false;
+    const record = await this.pocketBase.find<{
+      id: string;
+      collectionId?: string;
+      email?: string;
+      verified?: boolean;
+    }>(`collections/users/records/${encodeURIComponent(user.id)}`);
+    if (
+      !record ||
+      record.id !== user.id ||
+      !record.collectionId ||
+      record.verified !== true ||
+      record.email !== user.email ||
+      !isOwnerEmail(record.email, this.ownerEmailHash)
+    ) {
+      return false;
+    }
+    const clean = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, '');
+    const query = new URLSearchParams({
+      filter:
+        `recordRef = "${clean(record.id)}" && collectionRef = "${clean(record.collectionId)}" && ` +
+        `provider = "${PROVIDER}"`,
+      perPage: '10',
+      skipTotal: '1',
+    });
+    const { items } = await this.pocketBase.request<{
+      items: Array<{ recordRef?: string; collectionRef?: string; provider?: string; providerId?: string }>;
+    }>('GET', `collections/_externalAuths/records?${query}`);
+    return items.some(
+      (link) =>
+        link.recordRef === record.id &&
+        link.collectionRef === record.collectionId &&
+        link.provider === PROVIDER &&
+        Boolean(link.providerId),
+    );
+  }
+
   async status(user: User): Promise<AccountStatus> {
-    const [subscription, usage] = await Promise.all([
+    const [subscription, usage, unlimited] = await Promise.all([
       this.subscription(user.id),
       this.usage(user, monthKey()),
+      this.isUnlimited(user),
     ]);
-    return this.describe(user, subscription, usage);
+    return this.describe(user, subscription, usage, unlimited);
   }
 
   /** Counts one action. `allowed` is false, and nothing is counted, at the limit. */
   take(user: User, kind: ActionKind): Promise<{ allowed: boolean; status: AccountStatus }> {
     return this.inLine(user.id, async () => {
       const month = monthKey();
-      const [subscription, usage] = await Promise.all([
+      const [subscription, usage, unlimited] = await Promise.all([
         this.subscription(user.id),
         this.usage(user, month),
+        this.isUnlimited(user),
       ]);
-      if (!isAllowed(this.limits[planOf(subscription)], usage, kind)) {
+      if (!unlimited && !isAllowed(this.limits[planOf(subscription)], usage, kind)) {
         return { allowed: false, status: this.describe(user, subscription, usage) };
       }
       const next = await this.count(user, month, usage, kind, 1);
-      return { allowed: true, status: this.describe(user, subscription, next) };
+      return { allowed: true, status: this.describe(user, subscription, next, unlimited) };
     });
   }
 
@@ -266,7 +311,25 @@ export class Accounts {
     return items[0] ?? null;
   }
 
-  private describe(user: User, subscription: Subscription | null, used: Usage): AccountStatus {
+  private describe(
+    user: User,
+    subscription: Subscription | null,
+    used: Usage,
+    unlimited = false,
+  ): AccountStatus {
+    if (unlimited) {
+      const status: AccountStatus = {
+        email: user.email,
+        plan: 'paid',
+        used,
+        limits: {},
+        resetsAt: nextMonth(),
+        unlimited: true,
+      };
+      // An existing subscription can still be managed or cancelled.
+      if (this.sellsPlans && isRunning(subscription)) status.billing = 'manage';
+      return status;
+    }
     const plan = planOf(subscription);
     const status: AccountStatus = {
       email: user.email,

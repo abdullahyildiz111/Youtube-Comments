@@ -44,8 +44,8 @@ export class MonthlyBudget {
    * Sets money aside, so that work already running cannot carry the month past
    * its limit. A call that needs more than is left adds to it, if there is room.
    */
-  async reserve(ceiling: number): Promise<Reservation> {
-    await this.setAside(ceiling);
+  async reserve(ceiling: number, unlimited = false): Promise<Reservation> {
+    await this.setAside(ceiling, unlimited);
     let free = ceiling;
     return {
       take: async (callCeiling) => {
@@ -54,7 +54,7 @@ export class MonthlyBudget {
         free = Math.max(0, free - callCeiling);
         if (missing > 0) {
           try {
-            await this.setAside(missing);
+            await this.setAside(missing, unlimited);
           } catch (error) {
             free += callCeiling - missing;
             throw error;
@@ -82,9 +82,9 @@ export class MonthlyBudget {
     return this.spent + this.reserved + extra < this.limitMicroUsd * share;
   }
 
-  private async setAside(amount: number): Promise<void> {
+  private async setAside(amount: number, unlimited = false): Promise<void> {
     await this.openMonth();
-    if (this.spent + this.reserved + amount > this.limitMicroUsd) {
+    if (!unlimited && this.spent + this.reserved + amount > this.limitMicroUsd) {
       console.error(REACHED[this.errorCode]);
       throw new AiError(this.errorCode);
     }
@@ -138,10 +138,11 @@ export class AccountBudgets {
 export async function reserveInAll(
   budgets: MonthlyBudget[],
   ceiling: number,
+  unlimited = false,
 ): Promise<Reservation> {
   const reservations = await allOrNone(
     budgets,
-    (budget) => budget.reserve(ceiling),
+    (budget) => budget.reserve(ceiling, unlimited),
     (reservation) => reservation.release(),
   );
   return {

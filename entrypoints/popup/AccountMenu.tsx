@@ -22,7 +22,8 @@ interface AccountMenuProps extends AccountPanelProps {
 const PAID_ACTIONS = 5_000;
 
 /** What the month allows and how much of it is gone, summaries first. */
-export function usageMeters({ used, limits }: AccountStatus, copy: UiCopy, language: string) {
+export function usageMeters({ used, limits, unlimited }: AccountStatus, copy: UiCopy, language: string) {
+  if (unlimited === true) return [];
   const meter = (template: string, count: number, limit = 0) => ({
     text: fill(template, {
       used: count.toLocaleString(language),
@@ -84,23 +85,33 @@ function SignedInPanel({
         <span className="account-initial">{status.email.slice(0, 1)}</span>
         <div>
           <strong title={status.email}>{status.email}</strong>
-          <span>{status.plan === 'paid' ? copy.paidPlan : copy.freePlan}</span>
+          <span>
+            {status.unlimited === true
+              ? copy.unlimitedPlan
+              : status.plan === 'paid'
+                ? copy.paidPlan
+                : copy.freePlan}
+          </span>
         </div>
       </div>
 
-      <ul className="account-usage">
-        {usageMeters(status, copy, language).map(({ text, share }) => (
-          <li key={text}>
-            {text}
-            <span className="meter" aria-hidden="true">
-              <span style={{ width: `${share * 100}%` }} />
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="note">{resetNote(status, copy, language)}</p>
+      {status.unlimited !== true && (
+        <>
+          <ul className="account-usage">
+            {usageMeters(status, copy, language).map(({ text, share }) => (
+              <li key={text}>
+                {text}
+                <span className="meter" aria-hidden="true">
+                  <span style={{ width: `${share * 100}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="note">{resetNote(status, copy, language)}</p>
+        </>
+      )}
 
-      {status.billing === 'buy' && (
+      {status.unlimited !== true && status.billing === 'buy' && (
         <div className="account-upgrade">
           <p>
             {fill(copy.upgradeHint, {

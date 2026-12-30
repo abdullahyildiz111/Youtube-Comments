@@ -2,7 +2,7 @@
 //   POCKETBASE_BIN=/path/to/pocketbase npm test
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { serve, type ServerType } from '@hono/node-server';
-import type { AccountStatus } from '../src/accounts.js';
+import { Accounts, type AccountStatus } from '../src/accounts.js';
+import { PocketBase } from '../src/pocketbase.js';
 import { createApp } from '../src/app.js';
 import { readConfig, type AppConfig } from '../src/config.js';
 
@@ -64,7 +65,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   let paddleFails = false;
   const paddleCalls: Array<{ path: string; body: any }> = [];
 
-  async function startApi(overrides: Partial<AppConfig> = {}): Promise<string> {
+  async function startApi(overrides: Partial<AppConfig> = {}, ownerEmailHash?: string): Promise<string> {
     const app = createApp({
       ...readConfig({ GEMINI_API_KEY: 'test' }),
       aiApiBase: geminiUrl,
@@ -73,7 +74,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
       pocketBaseUrl,
       pocketBaseToken: serviceToken,
       ...overrides,
-    });
+    }, ownerEmailHash);
     const server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' });
     servers.push(server);
     return listen(server);
@@ -601,6 +602,51 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   it('keeps the Google settings when it starts again', async () => {
     const api = await startApi();
     assert.equal((await signIn(api, 'barbara')).status, 200);
+  });
+
+  it('recognises only the owner as unlimited, from a real Google link', async () => {
+    const before = await startApi();
+    const existing = (await signIn(before, 'unlimited-owner')).body.token;
+    const other = (await signIn(before, 'unlimited-other')).body.token;
+    assert.equal((await account(before, existing)).plan, 'free');
+
+    const ownerEmail = 'unlimited-owner@example.com';
+    const api = await startApi(
+      { paidMonthlyActions: 1, paidMonthlyAiUsd: 0.000001 },
+      createHash('sha256').update(ownerEmail).digest('hex'),
+    );
+    const current = await account(api, existing);
+    assert.equal(current.plan, 'paid');
+    assert.equal(current.unlimited, true);
+    assert.equal((await signIn(api, 'unlimited-owner')).body.account.unlimited, true);
+    for (let i = 0; i < 2; i += 1) {
+      assert.equal((await summarize(api, existing)).status, 200);
+      assert.equal((await ask(api, existing)).status, 200);
+    }
+    assert.equal((await account(api, other)).unlimited, undefined);
+
+    const [owner] = await itemsOf('users', `email='${ownerEmail}'`);
+    const userUrl = `${pocketBaseUrl}/api/collections/users/records/${owner!.id}`;
+    assert.equal((await send('PATCH', userUrl, { verified: false }, serviceToken)).status, 200);
+    const unverified = await send('GET', `${api}/account`, undefined, `Bearer ${existing}`);
+    if (unverified.status === 200) assert.equal(unverified.body.account.unlimited, undefined);
+
+    await send('PATCH', userUrl, { verified: true }, serviceToken);
+    // Removing verification also removes the Google link; signing in links it again.
+    assert.equal((await signIn(api, 'unlimited-owner')).body.account.unlimited, true);
+    const pb = new PocketBase(pocketBaseUrl, serviceToken);
+    const accounts = new Accounts(pb, 5_000, false, createHash('sha256').update(ownerEmail).digest('hex'));
+    assert.equal(await accounts.isUnlimited({ id: owner!.id, email: ownerEmail }), true);
+    const links = await itemsOf('_externalAuths', `recordRef='${owner!.id}'`);
+    assert.equal(links.length, 1);
+    for (const link of links) {
+      const linkUrl = `${pocketBaseUrl}/api/collections/_externalAuths/records/${link.id}`;
+      assert.equal((await send('PATCH', linkUrl, { provider: 'github' }, serviceToken)).status, 200);
+    }
+    assert.equal(await accounts.isUnlimited({ id: owner!.id, email: ownerEmail }), false);
+
+    await send('PATCH', userUrl, { email: 'unlimited-changed@example.com' }, serviceToken);
+    assert.equal(await accounts.isUnlimited({ id: owner!.id, email: ownerEmail }), false);
   });
 
   it('answers 503, not a free pass, when PocketBase is down', async () => {

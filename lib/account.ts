@@ -22,6 +22,8 @@ export interface AccountStatus {
   billing?: 'buy' | 'manage';
   /** Actions a month the paid plan has. Comes with the offer to buy it. */
   paidActions?: number;
+  /** Every paid feature and no monthly limits, as decided by the server. */
+  unlimited?: true;
 }
 
 export type AccountState =
@@ -86,7 +88,7 @@ export function isUsedUp(
   account: AccountState | undefined,
   kind: 'summaries' | 'questions',
 ): boolean {
-  if (account?.kind !== 'signed-in') return false;
+  if (account?.kind !== 'signed-in' || account.status.unlimited === true) return false;
   const { used, limits } = account.status;
   return (
     used[kind] >= (limits[kind] ?? Infinity) ||
@@ -100,7 +102,10 @@ export function needsUpgrade(
   kind: 'summaries' | 'questions',
 ): boolean {
   return (
-    account?.kind === 'signed-in' && account.status.billing === 'buy' && isUsedUp(account, kind)
+    account?.kind === 'signed-in' &&
+    account.status.unlimited !== true &&
+    account.status.billing === 'buy' &&
+    isUsedUp(account, kind)
   );
 }
 
