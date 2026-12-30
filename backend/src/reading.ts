@@ -21,7 +21,12 @@ const NOTES_BYTES = 20_000;
 const SMALLEST_CHUNK_BYTES = 20_000;
 
 // Trying another chunk would end the same way.
-const FATAL: ReadonlySet<AiErrorCode> = new Set(['CANCELLED', 'DAILY_LIMIT', 'MONTHLY_BUDGET']);
+const FATAL: ReadonlySet<AiErrorCode> = new Set([
+  'CANCELLED',
+  'DAILY_LIMIT',
+  'MONTHLY_BUDGET',
+  'ACCOUNT_BUDGET',
+]);
 
 export interface ReadingPlan extends Estimate {
   chunks: Chunk[];

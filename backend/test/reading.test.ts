@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { AiGate } from '../src/ai-gate.js';
+import { MonthlyBudget } from '../src/budget.js';
+import { readConfig } from '../src/config.js';
+import { AiError } from '../src/errors.js';
+import { UsageCounter } from '../src/limits.js';
+import type { ThreadRequest } from '../src/prompts.js';
+import { planReading, readThread } from '../src/reading.js';
+import { validateSummaryRequest } from '../src/validation.js';
 import { answer, commentsIn, FakeAi, post, refuse, type Reply } from './helpers.js';
 
 const ai = new FakeAi();
@@ -196,6 +204,32 @@ describe('limits on long threads', () => {
     const short = { ...thread, comments: comments.slice(0, 9) };
     assert.equal((await post(`${url}/summarize`, short)).status, 200);
     assert.equal((await post(`${poor}/summarize`, short)).status, 200);
+  });
+
+  it('end the whole reading when the account reaches its cost limit on the way', async () => {
+    const config = { ...readConfig({ GEMINI_API_KEY: 'test' }), aiApiBase: ai.address, aiRetryDelayMs: 1 };
+    const request = validateSummaryRequest(thread) as ThreadRequest;
+    const plan = planReading(config, request);
+    // One chunk has to be read again, and the account has nothing left for that.
+    ai.respond = reader((prompt) => answer(prompt.includes('comment-0 ') ? 'Not notes' : NOTES));
+    const reading = readThread(
+      {
+        config,
+        gate: new AiGate({ maxConcurrent: 4, gapMs: 0, maxQueue: 1, maxWaitMs: 1_000 }),
+        budget: new MonthlyBudget(Infinity),
+        accountBudget: new MonthlyBudget(plan.ceiling, undefined, 'ACCOUNT_BUDGET'),
+        dailyCalls: new UsageCounter(Infinity),
+      },
+      request,
+      plan,
+      { signal: new AbortController().signal, onProgress: () => {} },
+    );
+    await assert.rejects(
+      reading,
+      (error) => error instanceof AiError && error.code === 'ACCOUNT_BUDGET',
+      'a summary without that chunk would be wrong',
+    );
+    assert.ok(ai.prompts.every(isReading), 'no summary was written');
   });
 
   it('stop everything when the time is up', async () => {

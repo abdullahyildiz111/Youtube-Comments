@@ -137,6 +137,7 @@ export interface UiCopy {
   allQuestionsUsed: string;
   allActionsUsed: string;
   monthlyBudget: string;
+  costLimit: string;
   accountsUnavailable: string;
   signInFailed: string;
   signInNotReady: string;
@@ -306,11 +307,12 @@ const EN: UiCopy = {
   allQuestionsUsed: 'You have used all your free questions for this month.',
   allActionsUsed: 'You have used all your AI actions for this month.',
   monthlyBudget: 'The AI service has reached its limit for this month. Please try again later.',
+  costLimit: 'You have reached the AI cost limit of your plan for this month. It resets next month.',
   accountsUnavailable: 'Accounts are unavailable right now. Please try again shortly.',
   signInFailed: 'Sign-in failed. Please try again.',
   signInNotReady: 'Sign-in is not set up yet.',
   upgrade: 'Upgrade',
-  upgradeHint: 'The paid plan has 200 AI actions a month and automatic summaries.',
+  upgradeHint: 'The paid plan has {limit} AI actions a month and automatic summaries.',
   manageSubscription: 'Manage subscription',
   paymentsUnavailable: 'Payments are unavailable right now. Please try again shortly.',
   deleteAccount: 'Delete account',
@@ -365,6 +367,7 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
   'Accounts are unavailable right now. Please try again shortly.': 'accountsUnavailable',
   'Sign-in failed. Please try again.': 'signInFailed',
   'Sign-in is not set up yet.': 'signInNotReady',
+  [EN.costLimit]: 'costLimit',
   [EN.paymentsUnavailable]: 'paymentsUnavailable',
   [EN.cancelFailed]: 'cancelFailed',
 };

@@ -12,10 +12,16 @@ interface AccountMenuProps {
   onAction: (action: AccountMessage['action']) => void;
 }
 
+// For a server that does not say yet what the paid plan has.
+const PAID_ACTIONS = 5_000;
+
 /** What the month allows and how much of it is gone, summaries first. */
-export function usageMeters({ used, limits }: AccountStatus, copy: UiCopy) {
+export function usageMeters({ used, limits }: AccountStatus, copy: UiCopy, language: string) {
   const meter = (template: string, count: number, limit = 0) => ({
-    text: fill(template, { used: count, limit }),
+    text: fill(template, {
+      used: count.toLocaleString(language),
+      limit: limit.toLocaleString(language),
+    }),
     share: limit > 0 ? Math.min(1, count / limit) : 1,
   });
   return limits.total !== undefined
@@ -77,7 +83,7 @@ function SignedInPanel({
       </div>
 
       <ul className="account-usage">
-        {usageMeters(status, copy).map(({ text, share }) => (
+        {usageMeters(status, copy, language).map(({ text, share }) => (
           <li key={text}>
             {text}
             <span className="meter" aria-hidden="true">
@@ -90,7 +96,11 @@ function SignedInPanel({
 
       {status.billing === 'buy' && (
         <div className="account-upgrade">
-          <p>{copy.upgradeHint}</p>
+          <p>
+            {fill(copy.upgradeHint, {
+              limit: (status.paidActions ?? PAID_ACTIONS).toLocaleString(language),
+            })}
+          </p>
           <button
             type="button"
             className="primary-button"

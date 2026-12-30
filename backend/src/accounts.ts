@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  PLAN_LIMITS,
+  FREE_LIMITS,
   isAllowed,
   monthKey,
   nextMonth,
@@ -9,6 +9,7 @@ import {
   type PlanName,
   type Usage,
 } from './plans.js';
+import type { SpendStore } from './budget.js';
 import type { SubscriptionChange } from './paddle.js';
 import { PocketBaseError, type PocketBase } from './pocketbase.js';
 import { prepareDatabase } from './schema.js';
@@ -34,6 +35,8 @@ export interface AccountStatus {
   resetsAt: string;
   /** What to offer: buying a plan, or managing the one they have. */
   billing?: 'buy' | 'manage';
+  /** Actions a month the paid plan has. Comes with the offer to buy it. */
+  paidActions?: number;
 }
 
 export interface Subscription {
@@ -84,11 +87,15 @@ export class Accounts {
   private prepared: Promise<void> | null = null;
   // Counting is read-then-write, so each account's changes wait in line.
   private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly limits: Record<PlanName, PlanLimits>;
 
   constructor(
     private readonly pocketBase: PocketBase,
+    private readonly paidActions: number,
     private readonly sellsPlans = false,
-  ) {}
+  ) {
+    this.limits = { free: FREE_LIMITS, paid: { total: paidActions } };
+  }
 
   /** Tried again on the next request if PocketBase was not up yet. */
   ready(): Promise<void> {
@@ -163,7 +170,7 @@ export class Accounts {
         this.subscription(user.id),
         this.usage(user, month),
       ]);
-      if (!isAllowed(planOf(subscription), usage, kind)) {
+      if (!isAllowed(this.limits[planOf(subscription)], usage, kind)) {
         return { allowed: false, status: this.describe(user, subscription, usage) };
       }
       const next = await this.count(user, month, usage, kind, 1);
@@ -177,6 +184,28 @@ export class Accounts {
       const month = monthKey();
       await this.count(user, month, await this.usage(user, month), kind, -1);
     });
+  }
+
+  /** Keeps what the AI cost for one person next to their counts, so it is deleted with them. */
+  spendStore(userId: string): SpendStore {
+    return {
+      load: async (month) => {
+        const record = await this.pocketBase.find<{ micro_usd?: number }>(
+          `collections/ai_usage/records/${recordId(userId, month)}`,
+        );
+        return record?.micro_usd ?? 0;
+      },
+      save: (month, microUsd) =>
+        this.inLine(userId, () =>
+          saveRecord(
+            this.pocketBase,
+            'ai_usage',
+            recordId(userId, month),
+            { micro_usd: microUsd },
+            { user: userId, month },
+          ),
+        ),
+    };
   }
 
   /** Stores what Paddle reported, unless something newer is already known. */
@@ -243,11 +272,14 @@ export class Accounts {
       email: user.email,
       plan,
       used,
-      limits: PLAN_LIMITS[plan],
+      limits: this.limits[plan],
       resetsAt: nextMonth(),
     };
     if (this.sellsPlans && isRunning(subscription)) status.billing = 'manage';
-    else if (this.sellsPlans && plan === 'free') status.billing = 'buy';
+    else if (this.sellsPlans && plan === 'free') {
+      status.billing = 'buy';
+      status.paidActions = this.paidActions;
+    }
     return status;
   }
 

@@ -1,4 +1,4 @@
-import type { MonthlyBudget, Reservation } from './budget.js';
+import { reserveInAll, type MonthlyBudget, type Reservation } from './budget.js';
 import { AiError } from './errors.js';
 import type { UsageCounter } from './limits.js';
 
@@ -10,7 +10,10 @@ export interface Estimate {
 }
 
 export interface AllowanceSources {
+  /** What the whole service may spend. */
   budget: MonthlyBudget;
+  /** What the person who asked may cost, if their plan has a limit for that. */
+  accountBudget?: MonthlyBudget;
   dailyCalls: UsageCounter;
 }
 
@@ -27,10 +30,10 @@ export class Allowance {
   ) {}
 
   static async open(
-    { budget, dailyCalls }: AllowanceSources,
+    { budget, accountBudget, dailyCalls }: AllowanceSources,
     { calls, ceiling }: Estimate,
   ): Promise<Allowance> {
-    const money = await budget.reserve(ceiling);
+    const money = await reserveInAll(accountBudget ? [accountBudget, budget] : [budget], ceiling);
     if (!dailyCalls.take('all', calls)) {
       money.release();
       throw dailyLimit();

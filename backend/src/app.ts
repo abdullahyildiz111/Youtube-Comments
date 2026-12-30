@@ -7,7 +7,7 @@ import type { ContentfulStatusCode, StatusCode } from 'hono/utils/http-status';
 import { Accounts, isRunning, type AccountStatus, type Session, type User } from './accounts.js';
 import { AiGate } from './ai-gate.js';
 import { BodyReader, MAX_BODY_BYTES } from './body.js';
-import { MonthlyBudget, pocketBaseSpendStore } from './budget.js';
+import { AccountBudgets, MonthlyBudget, pocketBaseSpendStore } from './budget.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
 import { missingKeyMessage, missingPaddleSettings, type AppConfig } from './config.js';
 import { AiError } from './errors.js';
@@ -31,6 +31,7 @@ const REQUESTS_PER_ADDRESS_PER_MINUTE = 60;
 
 // People who have not signed in can use this part of the AI's daily calls and
 // monthly money at most. Whoever abuses that cannot take the AI from the others.
+// Half of no limit is no limit, so then only the limit per address is left.
 const GUEST_SHARE = 0.5;
 
 const EXTENSION_ORIGIN = /^(?:chrome|moz|safari-web)-extension:\/\//;
@@ -98,6 +99,14 @@ function aiProblem(error: unknown, kind: ActionKind): Outcome {
         503,
         'The AI service has reached its limit for this month. Please try again later.',
       );
+    case 'ACCOUNT_BUDGET':
+      return {
+        status: 402,
+        body: {
+          error: 'You have reached the AI cost limit of your plan for this month. It resets next month.',
+          code: 'COST_LIMIT',
+        },
+      };
     case 'BUSY':
       return {
         ...problem(429, 'The AI service is busy. Please try again shortly.'),
@@ -152,7 +161,11 @@ export function createApp(config: AppConfig) {
           priceId: config.paddlePriceId,
         })
       : null;
-  const accounts = pocketBase && new Accounts(pocketBase, paddle !== null);
+  const accounts =
+    pocketBase && new Accounts(pocketBase, config.paidMonthlyActions, paddle !== null);
+  const accountBudgets =
+    accounts &&
+    new AccountBudgets(config.paidMonthlyAiUsd * 1_000_000, (userId) => accounts.spendStore(userId));
   accounts?.ready().catch((error: unknown) => {
     console.error('PocketBase is not ready. The next request tries again.', error);
   });
@@ -394,6 +407,8 @@ export function createApp(config: AppConfig) {
     client: string;
     user: User | null;
     account?: AccountStatus;
+    /** What the AI may cost for this person. Only the paid plan has such a limit. */
+    budget?: MonthlyBudget;
   }
 
   /** Counts one summary or question, however many AI calls it takes. */
@@ -420,9 +435,9 @@ export function createApp(config: AppConfig) {
       if (!user) return SIGN_IN;
       if (!minuteLimiter.allow(user.id)) return TOO_MANY;
       const taken = await accounts.take(user, kind);
-      return taken.allowed
-        ? { client, user, account: taken.status }
-        : limitReached(kind, taken.status);
+      if (!taken.allowed) return limitReached(kind, taken.status);
+      const budget = taken.status.plan === 'paid' ? accountBudgets?.of(user.id) : undefined;
+      return { client, user, account: taken.status, budget };
     } catch (error) {
       return accountsUnavailable(error);
     }
@@ -488,7 +503,8 @@ export function createApp(config: AppConfig) {
           onProgress: (done: number, total: number) => void = () => {},
         ): Promise<Outcome> => {
           try {
-            const reading = await readThread(ai, request, plan, { signal, onProgress });
+            const sources = { ...ai, accountBudget: payer.budget };
+            const reading = await readThread(sources, request, plan, { signal, onProgress });
             return {
               status: 200,
               body: {
