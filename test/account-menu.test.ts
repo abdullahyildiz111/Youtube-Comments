@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccountPopover } from '@/entrypoints/popup/AccountMenu';
 import App from '@/entrypoints/popup/App';
 import { AutoToggle } from '@/entrypoints/popup/AutoToggle';
+import type { SignInProps } from '@/entrypoints/popup/SignIn';
 import { ThemeToggle } from '@/entrypoints/popup/ThemeToggle';
 import type { Theme } from '@/entrypoints/popup/theme';
 import type { AccountState } from '@/lib/account';
@@ -28,12 +29,21 @@ const member = (plan: 'free' | 'paid'): AccountState => ({
   },
 });
 
+const signIn: SignInProps = {
+  busy: false,
+  error: null,
+  askToAgree: true,
+  agrees: false,
+  onAgree: () => {},
+  onSignIn: () => {},
+};
+
 const popover = (language: string, account: AccountState | undefined, theme: Theme = 'light') =>
   render(
     language,
     createElement(
       AccountPopover,
-      { account, busy: false, error: null, onAction: () => {}, children: null },
+      { account, signIn, busy: false, error: null, onAction: () => {}, children: null },
       createElement(AutoToggle, { checked: false, summarizes: false, onChange: () => {} }),
       createElement(ThemeToggle, { theme, onChange: () => {} }),
     ),
@@ -54,6 +64,19 @@ describe('the account menu', () => {
     for (const input of found) expect(input).not.toContain('disabled');
   });
 
+  it.each<[string, AccountState]>([
+    ['signed out', { kind: 'signed-out' }],
+    ['on the free plan', member('free')],
+    ['on the paid plan', member('paid')],
+  ])('starts with the switches, above the account, %s', (_, account) => {
+    const html = popover('en', account);
+    expect(html).toMatch(
+      /^<div class="popover account-menu"><div class="account-settings"><div class="auto-toggle">/,
+    );
+    const below = account.kind === 'signed-in' ? 'ada@example.com' : uiText('en').signInTitle;
+    expect(html.indexOf(below)).toBeGreaterThan(html.lastIndexOf('role="switch"'));
+  });
+
   it('offers the sign-in only to people who are signed out', () => {
     const { signInWithGoogle } = uiText('en');
     expect(popover('en', { kind: 'signed-out' })).toContain(signInWithGoogle);
@@ -62,8 +85,11 @@ describe('the account menu', () => {
     }
   });
 
-  it('links nowhere', () => {
-    for (const account of [undefined, { kind: 'signed-out' } as const, member('paid')]) {
+  it('links to the policies only next to the checkbox of the sign-in', () => {
+    const html = popover('tr', { kind: 'signed-out' });
+    expect(html.match(/<a /g)).toHaveLength(2);
+    expect(html.split('class="sign-in-terms"')[0]).not.toContain('<a ');
+    for (const account of [undefined, { kind: 'off' } as const, member('free'), member('paid')]) {
       expect(popover('tr', account)).not.toContain('<a ');
     }
   });

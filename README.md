@@ -43,11 +43,13 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   Loading, sorting, searching and exporting comments stay in the browser. Pressing
   **Summarize all comments** sends the video's title and comments to our server and an AI
   service. The privacy policy and the store listing say so.
-- **Signing in** asks nothing extra either: the Google button works right away. The terms
-  and the privacy policy are on the website, and the extension does not link to them.
-- **Auto** loads the comments of each video for everyone who switches it on. They stay in
-  the browser. With accounts on, only people who are signed in and have the paid plan get
-  a summary after that, so without it Auto sends nothing to our server.
+- **First sign-in:** one checkbox below the Google button, with links to the terms and the
+  privacy policy. It is asked once and kept in the browser (`lib/consent.ts`), and the
+  background starts no sign-in without it. Whoever agreed in an earlier version is not
+  asked again.
+- **Auto** is on until someone switches it off. It loads the comments of each video, and
+  they stay in the browser. With accounts on, only people who are signed in and have the
+  paid plan get a summary after that, so without it Auto sends nothing to our server.
 - The extension reads nothing on YouTube until the popup has been opened once.
 - Firefox itself lists the data types from `wxt.config.ts` when people install the
   extension, which needs Firefox 140 or later.
@@ -133,10 +135,11 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   in a row.
 - Visible comments on the page are still captured in the background and merged
   into the same list.
-- Turn on **Auto** in the account menu of the popup to load all comments of each new
-  video as it opens, ready to search. With the paid plan it also summarizes
-  them: open the popup to read the paragraph. Without it, or with Auto off,
-  a summary is only written when you click the button.
+- **Auto** loads all comments of each new video as it opens, ready to search. It
+  is on by default, from the first time the popup was opened, and the switch is in
+  the account menu. With the paid plan it also summarizes them: open the popup to
+  read the paragraph. Without it, or with Auto off, a summary is only written when
+  you click the button.
 - **Dark mode** is in the account menu too. Until someone uses it, the popup follows the
   theme of the browser (`entrypoints/popup/theme.ts`).
 - Navigation between videos is handled without requiring a full page reload.

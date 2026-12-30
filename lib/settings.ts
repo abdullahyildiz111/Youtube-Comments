@@ -17,12 +17,17 @@ export interface AutoMode {
   summarize: boolean;
 }
 
+/** Auto is on until someone switches it off. Takes what is stored, which is nothing before that. */
+export function isAutoOn(stored: unknown): boolean {
+  return stored !== false;
+}
+
 export async function getAutoMode(): Promise<AutoMode> {
   const [stored, account] = await Promise.all([
     browser.storage.local.get(AUTO_SUMMARIZE_KEY),
     readAccount(),
   ]);
-  const load = stored[AUTO_SUMMARIZE_KEY] === true;
+  const load = isAutoOn(stored[AUTO_SUMMARIZE_KEY]);
   return { load, summarize: load && mayAutoSummarize(account) };
 }
 

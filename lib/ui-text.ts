@@ -127,6 +127,8 @@ export interface UiCopy {
   signInForAi: string;
   signInRequired: string;
   signInWithGoogle: string;
+  /** One row below the button, so it has to be short. Links are written as [text](/page), see LinkedText. */
+  agreeTerms: string;
   signOut: string;
   freePlan: string;
   paidPlan: string;
@@ -289,6 +291,7 @@ const EN: UiCopy = {
   signInForAi: 'Sign in to get 3 AI summaries and 5 questions free every month.',
   signInRequired: 'Sign in to use AI summaries and questions.',
   signInWithGoogle: 'Sign in with Google',
+  agreeTerms: 'I agree to the [Terms](/terms) and [Privacy Policy](/privacy)',
   signOut: 'Sign out',
   freePlan: 'Free plan',
   paidPlan: 'Paid plan',

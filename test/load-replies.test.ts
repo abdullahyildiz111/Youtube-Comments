@@ -12,7 +12,7 @@ import { CommentStore } from '@/lib/comment-store';
 import { ACCOUNT_KEY } from '@/lib/account';
 import { markOpened } from '@/lib/consent';
 import { INNERTUBE_BRIDGE, fetchAllVideoComments } from '@/lib/innertube-comments';
-import { AUTO_SUMMARIZE_KEY, setReplyLanguage } from '@/lib/settings';
+import { AUTO_SUMMARIZE_KEY, setAutoEnabled, setReplyLanguage } from '@/lib/settings';
 
 const VIDEO = 'CB_v935laSk';
 const ORIGIN = 'https://www.youtube.com';
@@ -194,10 +194,13 @@ describe('Replies of a thread', () => {
 });
 
 describe('Load all', () => {
+  // Someone asks for each load here. Auto has its own tests below.
+  beforeEach(() => setAutoEnabled(false));
+
   type Handler = (message: unknown) => unknown;
 
   /** The content script on a watch page that has not drawn any comments. */
-  async function openPage() {
+  async function openPage({ popupOpened = true } = {}) {
     const page = Object.assign(new EventTarget(), {
       location: { href: `${ORIGIN}/watch?v=${VIDEO}`, origin: ORIGIN },
       setTimeout: (run: () => void, ms?: number) => setTimeout(run, ms),
@@ -242,7 +245,7 @@ describe('Load all', () => {
       });
     }) as never);
 
-    await markOpened();
+    if (popupOpened) await markOpened();
     const { default: collector } = await import('@/entrypoints/content');
     void collector.main({
       isInvalid: false,
@@ -353,9 +356,13 @@ describe('Load all', () => {
     expect(await opened.snapshot()).toMatchObject({ status: 'loading-all', fetchedAll: false });
   });
 
-  describe('with Auto switched on', () => {
+  describe('with Auto', () => {
     const NEXT = 'dQw4w9WgXcQ';
-    beforeEach(() => setReplyLanguage('en'));
+    // On, because nobody has used the switch yet.
+    beforeEach(async () => {
+      await fakeBrowser.storage.local.remove(AUTO_SUMMARIZE_KEY);
+      await setReplyLanguage('en');
+    });
     const signedIn = (plan: 'free' | 'paid') => ({ kind: 'signed-in', token: 't', status: { plan } });
     const store = (values: Record<string, unknown>) => fakeBrowser.storage.local.set(values);
     const finish = async (opened: Awaited<ReturnType<typeof openPage>>, index: number) => {
@@ -365,11 +372,13 @@ describe('Load all', () => {
     };
 
     it.each([
-      ['signed out', { kind: 'signed-out' }],
-      ['on the free plan', signedIn('free')],
-      ['not known to the server yet', undefined],
-    ])('loads every video and asks no AI for people who are %s', async (_who, account) => {
-      await store({ [AUTO_SUMMARIZE_KEY]: true, ...(account && { [ACCOUNT_KEY]: account }) });
+      ['signed out', { kind: 'signed-out' }, undefined],
+      ['on the free plan', signedIn('free'), undefined],
+      ['not known to the server yet', undefined, undefined],
+      ['signed out and have switched it on', { kind: 'signed-out' }, true],
+    ])('loads every video and asks no AI for people who are %s', async (_who, account, value) => {
+      if (account) await store({ [ACCOUNT_KEY]: account });
+      if (value) await setAutoEnabled(value);
       const opened = await openPage();
       await opened.wait(2);
       expect(opened.crawls.map(({ videoId }) => videoId)).toEqual([VIDEO]);
@@ -384,10 +393,39 @@ describe('Load all', () => {
       await finish(opened, 1);
       expect(await opened.snapshot()).toMatchObject({ autoError: null, summaryError: null });
       expect(opened.toAi).toEqual([]);
+      expect(await fakeBrowser.storage.local.get(AUTO_SUMMARIZE_KEY)).toEqual(
+        value ? { [AUTO_SUMMARIZE_KEY]: value } : {},
+      );
+    });
+
+    it.each([
+      ['signed out', { kind: 'signed-out' }],
+      ['on the paid plan', signedIn('paid')],
+    ])('loads nothing by itself once it is switched off, for people who are %s', async (_who, account) => {
+      await store({ [AUTO_SUMMARIZE_KEY]: false, [ACCOUNT_KEY]: account });
+      const opened = await openPage();
+      await opened.wait(5);
+      opened.goTo(NEXT);
+      await opened.wait(5);
+      expect(opened.crawls).toEqual([]);
+      expect(opened.toAi).toEqual([]);
+      expect(await opened.snapshot()).toMatchObject({ videoId: NEXT, autoPhase: 'off' });
+    });
+
+    it('asks YouTube for nothing before the popup was opened once', async () => {
+      const opened = await openPage({ popupOpened: false });
+      await opened.wait(60);
+      opened.show('hidden');
+      opened.show('visible');
+      await opened.wait(60);
+      expect(opened.crawls).toEqual([]);
+      await markOpened();
+      await opened.wait(2);
+      expect(opened.crawls.map(({ videoId }) => videoId)).toEqual([VIDEO]);
     });
 
     it('shows no error without the paid plan when a load fails', async () => {
-      await store({ [AUTO_SUMMARIZE_KEY]: true, [ACCOUNT_KEY]: { kind: 'signed-out' } });
+      await store({ [ACCOUNT_KEY]: { kind: 'signed-out' } });
       const opened = await openPage();
       opened.page.ready = false;
       await opened.wait(60);
@@ -395,7 +433,7 @@ describe('Load all', () => {
     });
 
     it('does not load a thread again that is already there', async () => {
-      await store({ [ACCOUNT_KEY]: { kind: 'signed-out' } });
+      await store({ [AUTO_SUMMARIZE_KEY]: false, [ACCOUNT_KEY]: { kind: 'signed-out' } });
       const opened = await openPage();
       await start(opened);
       await finish(opened, 0);
@@ -406,7 +444,7 @@ describe('Load all', () => {
     });
 
     it('summarizes with the paid plan, also right after upgrading', async () => {
-      await store({ [AUTO_SUMMARIZE_KEY]: true, [ACCOUNT_KEY]: signedIn('free') });
+      await store({ [ACCOUNT_KEY]: signedIn('free') });
       const opened = await openPage();
       await opened.wait(2);
       await finish(opened, 0);
