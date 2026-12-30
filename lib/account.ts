@@ -1,5 +1,4 @@
 import { getBackendUrl } from '@/lib/backend';
-import { hasAcceptedTerms } from '@/lib/consent';
 
 export const ACCOUNT_KEY = 'comment-catcher:account';
 export const ACCOUNT_MESSAGE = 'comment-catcher:account' as const;
@@ -159,9 +158,6 @@ export async function refreshAccount(): Promise<void> {
 }
 
 export async function signIn(): Promise<AccountReply> {
-  // The popup asks first, with the checkbox above the button.
-  if (!(await hasAcceptedTerms())) return { ok: false, error: 'Sign-in failed. Please try again.' };
-
   const redirectUrl = browser.identity.getRedirectURL();
   const start = await post('/auth/start', { redirectUrl });
   const { url, state, codeVerifier } = start.payload;

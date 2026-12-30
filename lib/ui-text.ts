@@ -152,9 +152,6 @@ export interface UiCopy {
   cancelFailed: string;
   privacyPolicy: string;
   terms: string;
-  /** Links are written as [text](/page), see LinkedText. */
-  agreeTerms: string;
-  signInNote: string;
 }
 
 const EN: UiCopy = {
@@ -319,9 +316,6 @@ const EN: UiCopy = {
     'Your subscription could not be cancelled, so nothing was deleted. Please try again later.',
   privacyPolicy: 'Privacy policy',
   terms: 'Terms',
-  agreeTerms: 'I agree to the [Terms](/terms) and [Privacy Policy](/privacy).',
-  signInNote:
-    'We save your name, email, picture, plan and usage. For summaries and answers, the video title and comments go to an AI service.',
 };
 
 // The server can be older or newer than the extension, so its earlier wordings stay here.

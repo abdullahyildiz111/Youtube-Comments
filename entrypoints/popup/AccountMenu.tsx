@@ -9,8 +9,6 @@ interface AccountMenuProps {
   account: Exclude<AccountState, { kind: 'off' }>;
   busy: boolean;
   error: string | null;
-  /** Until they have accepted the terms once. */
-  askToAgree: boolean;
   onAction: (action: AccountMessage['action']) => void;
 }
 
@@ -44,7 +42,7 @@ export function resetNote(status: AccountStatus, copy: UiCopy, language: string)
   });
 }
 
-function SignedOutPanel({ busy, error, askToAgree, onAction }: Omit<AccountMenuProps, 'account'>) {
+function SignedOutPanel({ busy, error, onAction }: Omit<AccountMenuProps, 'account'>) {
   const { copy } = useUiText();
   return (
     <>
@@ -59,12 +57,7 @@ function SignedOutPanel({ busy, error, askToAgree, onAction }: Omit<AccountMenuP
           <dd>{copy.questionsMonthly}</dd>
         </div>
       </dl>
-      <GoogleSignIn
-        busy={busy}
-        error={error}
-        askToAgree={askToAgree}
-        onSignIn={() => onAction('sign-in')}
-      />
+      <GoogleSignIn busy={busy} error={error} onSignIn={() => onAction('sign-in')} />
     </>
   );
 }
@@ -75,7 +68,7 @@ function SignedInPanel({
   error,
   onAction,
   onSignOut,
-}: Omit<AccountMenuProps, 'account' | 'askToAgree'> & { status: AccountStatus; onSignOut: () => void }) {
+}: Omit<AccountMenuProps, 'account'> & { status: AccountStatus; onSignOut: () => void }) {
   const { language, copy } = useUiText();
   const [deleting, setDeleting] = useState(false);
 
@@ -172,7 +165,7 @@ function SignedInPanel({
   );
 }
 
-export function AccountMenu({ account, busy, error, askToAgree, onAction }: AccountMenuProps) {
+export function AccountMenu({ account, busy, error, onAction }: AccountMenuProps) {
   const { copy } = useUiText();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -224,14 +217,9 @@ export function AccountMenu({ account, busy, error, askToAgree, onAction }: Acco
               }}
             />
           ) : (
-            <SignedOutPanel
-              busy={busy}
-              error={error}
-              askToAgree={askToAgree}
-              onAction={onAction}
-            />
+            <SignedOutPanel busy={busy} error={error} onAction={onAction} />
           )}
-          {(status || !askToAgree) && <LegalLinks copy={copy} />}
+          <LegalLinks copy={copy} />
         </div>
       )}
     </div>
