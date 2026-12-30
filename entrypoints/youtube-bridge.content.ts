@@ -140,12 +140,18 @@ export default defineContentScript({
           token?: string;
           clickTrackingParams?: string;
           authorize?: boolean;
+          plain?: boolean;
         };
         if (typeof request.requestId !== 'string' || typeof request.token !== 'string') {
           return;
         }
         const { requestId, token, clickTrackingParams } = request;
-        void fetchContinuationText(token, clickTrackingParams, request.authorize !== false)
+        void fetchContinuationText(
+          token,
+          clickTrackingParams,
+          request.authorize !== false,
+          request.plain === true,
+        )
           .then((body) => {
             window.postMessage(
               { type: INNERTUBE_BRIDGE.rawResult, requestId, body },
@@ -239,7 +245,8 @@ export default defineContentScript({
 
     publishReady();
 
-    let hiddenAt = 0;
+    // A load goes on while the tab is in the background. Only Chrome freezing the
+    // page ends it, because that aborts the requests under way.
     const wakeBridge = (cancelLoad: boolean) => {
       if (document.visibilityState === 'hidden') return;
       if (cancelLoad) {
@@ -250,16 +257,10 @@ export default defineContentScript({
       syncListedCount();
     };
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now();
-        return;
-      }
-      wakeBridge(hiddenAt > 0 && Date.now() - hiddenAt >= 20_000);
-      hiddenAt = 0;
-    });
+    document.addEventListener('visibilitychange', () => wakeBridge(false));
     document.addEventListener('resume', () => wakeBridge(true));
-    window.addEventListener('pageshow', () => wakeBridge(true));
+    // Also fires when a page first finishes loading, where a load can be running.
+    window.addEventListener('pageshow', (event) => wakeBridge(event.persisted));
 
     document.addEventListener('yt-navigate-finish', () => {
       lastCountVideoId = '';

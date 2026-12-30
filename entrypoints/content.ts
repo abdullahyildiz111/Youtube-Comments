@@ -346,6 +346,8 @@ export default defineContentScript({
     let loadAllStartedAt = 0;
     let lastCrawlProgressAt = 0;
     let hiddenAt = 0;
+    // A load that Chrome ended by freezing the tab. It starts again once the tab is back.
+    let loadWasFrozen = false;
     let lastCountRequestAt = 0;
     let lastCountRequestVideoId = '';
     let scanTimeout: number | undefined;
@@ -672,6 +674,12 @@ export default defineContentScript({
       autoError = null;
       autoRunId += 1;
       loadGeneration += 1;
+      // A load of the video before must not stand in for one of this video.
+      loadAllInFlight = null;
+      loadAllForVideoId = null;
+      loadAllStartedAt = 0;
+      lastCrawlProgressAt = 0;
+      loadWasFrozen = false;
       sortOrder = DEFAULT_COMMENT_SORT_ORDER;
       hasFetchedRanks = false;
       if (activeCrawlRequestId) {
@@ -988,6 +996,7 @@ export default defineContentScript({
       token: string,
       clickTrackingParams?: string,
       authorize = true,
+      plain = false,
     ) =>
       new Promise<{ body?: string; error?: string; rateLimited?: boolean }>((resolve) => {
         const requestId = crypto.randomUUID();
@@ -1023,6 +1032,7 @@ export default defineContentScript({
             token,
             clickTrackingParams,
             authorize,
+            plain,
           },
           window.location.origin,
         );
@@ -1086,6 +1096,14 @@ export default defineContentScript({
           error: result?.ok ? undefined : result?.error,
         };
       } catch {
+        if (generation !== loadGeneration || activeVideoId !== videoId) {
+          return {
+            ok: false,
+            count: comments.size,
+            truncated: false,
+            error: 'The video changed before comments finished loading.',
+          };
+        }
         if (comments.size > 0) {
           fetchedAll = true;
           truncated = true;
@@ -1123,6 +1141,9 @@ export default defineContentScript({
       lastCrawlProgressAt = Date.now();
       const flight = (async () => {
         const ready = await waitForRenderedVideo(videoId);
+        const hasClient = ready && (await waitForPageClient());
+        // Going on for a video that is no longer open would clear the comments of
+        // the one that is, and leave it at "loading".
         if (!ready || generation !== loadGeneration || activeVideoId !== videoId) {
           return {
             ok: false,
@@ -1132,7 +1153,7 @@ export default defineContentScript({
           };
         }
 
-        if ((await waitForPageClient()) && generation === loadGeneration && activeVideoId === videoId) {
+        if (hasClient) {
           const background = await crawlFromBackground(videoId, generation);
           if (background) return background;
         }
@@ -1276,6 +1297,16 @@ export default defineContentScript({
       });
 
       return loadAllInFlight;
+    };
+
+    /** The answer of the load that finishes, also if it had to be started again. */
+    const loadAllComments = async (): Promise<LoadAllCommentsResponse> => {
+      const videoId = activeVideoId;
+      let response = await requestAllComments();
+      while (!response.ok && loadAllInFlight && activeVideoId === videoId) {
+        response = await loadAllInFlight;
+      }
+      return response;
     };
 
     const publishSummary = (summary: SavedSummary) => {
@@ -1505,6 +1536,7 @@ export default defineContentScript({
           token?: string;
           clickTrackingParams?: string;
           authorize?: boolean;
+          plain?: boolean;
         };
         if (typeof request.token !== 'string') {
           return { error: 'Missing continuation.' };
@@ -1513,6 +1545,7 @@ export default defineContentScript({
           request.token,
           request.clickTrackingParams,
           request.authorize !== false,
+          request.plain === true,
         );
       }
 
@@ -1608,7 +1641,7 @@ export default defineContentScript({
           return Promise.resolve(response);
         }
 
-        return requestAllComments();
+        return loadAllComments();
       }
 
       if (request.type === COMMENT_MESSAGES.searchComments) {
@@ -1697,20 +1730,19 @@ export default defineContentScript({
       scheduleScan(50);
     });
 
-    // Chrome freezes inactive tabs and aborts their network calls. The
-    // in-flight comment request then never settles, so coming back does
-    // nothing until the page is reloaded. A full crawl of a few thousand
-    // comments takes minutes, so "hung" means no progress for a while, not
-    // that the load has simply run longer than 45 seconds.
+    // Chrome freezes tabs that were inactive for some minutes and aborts their
+    // network calls. The in-flight comment request then never settles, so coming
+    // back does nothing until the page is reloaded. Until then a load goes on in
+    // the background, and one of a few thousand comments takes minutes. So "hung"
+    // means no progress for a while, not that the person was in another tab.
     const HIDDEN_REFETCH_MS = 20_000;
     const NO_PROGRESS_MS = 90_000;
 
     const dropHungLoad = (force: boolean) => {
       if (!loadAllInFlight) return false;
-      const hiddenLong = hiddenAt > 0 && Date.now() - hiddenAt >= HIDDEN_REFETCH_MS;
       const hung =
         lastCrawlProgressAt > 0 && Date.now() - lastCrawlProgressAt > NO_PROGRESS_MS;
-      if (!force && !hiddenLong && !hung) return false;
+      if (!force && !hung) return false;
 
       if (activeCrawlRequestId) {
         void browser.runtime
@@ -1738,7 +1770,8 @@ export default defineContentScript({
       if (document.visibilityState === 'hidden') return;
 
       const away = hiddenAt > 0 ? Date.now() - hiddenAt : 0;
-      const dropped = dropHungLoad(away >= HIDDEN_REFETCH_MS);
+      const dropped = dropHungLoad(false) || loadWasFrozen;
+      loadWasFrozen = false;
       hiddenAt = 0;
 
       const videoId = getYouTubeVideoId(window.location.href);
@@ -1754,7 +1787,12 @@ export default defineContentScript({
       requestListedCommentCount(activeVideoId, true);
       publishUpdate();
 
-      if (!autoEnabled) return;
+      if (!autoEnabled) {
+        // Someone asked for this load. Without it only the comments that had
+        // already arrived would be listed, most of them without their replies.
+        if (dropped) void requestAllComments();
+        return;
+      }
       if (isLoadingAll() && !dropped) return;
       if (!dropped && fetchedAll && comments.size > 0 && away < HIDDEN_REFETCH_MS) {
         return;
@@ -1765,23 +1803,26 @@ export default defineContentScript({
       }
     };
 
+    const wakeFrozenPage = () => {
+      // The page is still hidden here if Chrome thawed it in the background.
+      loadWasFrozen = dropHungLoad(true) || loadWasFrozen;
+      hiddenAt = Date.now() - HIDDEN_REFETCH_MS;
+      wakeCollector();
+    };
+
     const onHidden = () => {
       if (document.visibilityState === 'hidden') hiddenAt = Date.now();
       else wakeCollector();
     };
 
     ctx.addEventListener(document, 'visibilitychange', onHidden);
-    ctx.addEventListener(document, 'resume', () => {
-      dropHungLoad(true);
-      hiddenAt = Date.now() - HIDDEN_REFETCH_MS;
-      wakeCollector();
-    });
+    ctx.addEventListener(document, 'resume', wakeFrozenPage);
     ctx.addEventListener(window, 'pageshow', (event) => {
       // Also fires when a page first finishes loading. Only a page restored
       // from the back/forward cache can have a dead load to drop. Doing it on
       // the first load cancelled one the user had just started.
-      if (event.persisted) hiddenAt = Date.now() - HIDDEN_REFETCH_MS;
-      wakeCollector();
+      if (event.persisted) wakeFrozenPage();
+      else wakeCollector();
     });
     ctx.addEventListener(window, 'focus', () => {
       if (hiddenAt > 0) wakeCollector();
