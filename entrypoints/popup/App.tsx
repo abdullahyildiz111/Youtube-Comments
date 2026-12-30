@@ -97,7 +97,7 @@ import {
 } from './icons';
 import { ResizeHandle } from './ResizeHandle';
 import { GoogleSignIn } from './SignIn';
-import { AmbientGlow, VideoCard, capturedCount } from './VideoCard';
+import { AmbientGlow, VideoCard, capturedCount, hiddenLabel, listedCount } from './VideoCard';
 import {
   OPEN_DETACHED_MESSAGE,
   POPUP_RETARGET_MESSAGE,
@@ -306,9 +306,8 @@ function listedThreadCount(
 }
 
 function repliesLabel(thread: CommentThread, copy: ReturnType<typeof uiText>): string {
-  // The badge counts the replies in this thread. Hide spam has already removed
-  // the ones YouTube's reply button leaves out, so the number matches the page
-  // in that mode and includes those replies when spam is shown.
+  // With Show spam off, the replies YouTube's button does not count are already
+  // gone, so the number matches the page.
   const count = String(thread.replies.length);
   return count === '1' ? copy.oneReply : fill(copy.manyReplies, { count });
 }
@@ -567,6 +566,9 @@ function CommentsPane({
   pageCanLoadMore: boolean;
 }) {
   const { copy, language } = useUiText();
+  const hidden = showSpam ? '' : hiddenLabel(snapshot, copy, language);
+  // YouTube's Newest lists everything, so the switch has nothing to hide there.
+  const listsEverything = sortOrder === 'newest';
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<YouTubeComment[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
@@ -813,11 +815,7 @@ function CommentsPane({
                         time: formatCapturedAt(snapshot.capturedAt, language) ?? '',
                       })
                     : copy.updatesAsLoad}
-            {!showSpam && !filterUnavailable && snapshot.fetchedAll && snapshot.filteredCount > 0
-              ? ` • ${fill(copy.spamHidden, {
-                  count: snapshot.filteredCount.toLocaleString(language),
-                })}`
-              : ''}
+            {hidden && ` • ${hidden}`}
           </p>
         </div>
         <CommentSortMenu value={sortOrder} onChange={onSortChange} disabled={isLoadingAll} />
@@ -854,14 +852,20 @@ function CommentsPane({
           {isLoadingAll ? copy.loadingShort : copy.loadAll}
         </button>
         <label
-          className={`switch-row${filterUnavailable ? ' is-unavailable' : ''}`}
-          title={filterUnavailable ? copy.showSpamUnavailable : copy.showSpamTitle}
+          className={`switch-row${filterUnavailable || listsEverything ? ' is-unavailable' : ''}`}
+          title={
+            listsEverything
+              ? copy.showSpamNewest
+              : filterUnavailable
+                ? copy.showSpamUnavailable
+                : copy.showSpamTitle
+          }
         >
           <span>{copy.showSpam}</span>
           <input
             type="checkbox"
-            checked={showSpam}
-            disabled={filterUnavailable}
+            checked={showSpam || listsEverything}
+            disabled={filterUnavailable || listsEverything}
             onChange={onToggleShowSpam}
           />
           <span className="switch-track" />
@@ -874,7 +878,7 @@ function CommentsPane({
           threads={windowedThreads}
           query={searchQuery}
           expandedThreadIds={expandedThreadIds}
-          emptyLabel={searchQuery ? copy.searchEmpty : copy.commentsArriving}
+          emptyLabel={searchQuery ? copy.searchEmpty : hidden || copy.commentsArriving}
           onToggle={toggleThread}
           canLoadMore={canLoadMore && !virtualized}
           sentinelRef={sentinelRef}
@@ -985,6 +989,13 @@ function App() {
         sortOrder: sortOrderRef.current,
         hideFilteredComments: !showSpamRef.current,
       })) as CommentsSnapshot;
+      // The sort or the switch moved meanwhile, which has asked for a new one.
+      if (
+        snapshot.sortOrder !== sortOrderRef.current ||
+        snapshot.hideFilteredComments !== !showSpamRef.current
+      ) {
+        return;
+      }
 
       setState({ kind: 'ready', snapshot, tabId: tab.id });
     } catch {
@@ -1199,7 +1210,7 @@ function App() {
         setSummaryState({
           kind: 'working',
           message: fill(copy.sendingComments, {
-            count: capturedCount(snapshot).toLocaleString(replyLanguage),
+            count: listedCount(snapshot).toLocaleString(replyLanguage),
           }),
           phase: 'sending',
           previous:
@@ -1232,7 +1243,7 @@ function App() {
 
     if (snapshot.autoPhase === 'summarizing') {
       const message = fill(copy.sendingComments, {
-        count: capturedCount(snapshot).toLocaleString(replyLanguage),
+        count: listedCount(snapshot).toLocaleString(replyLanguage),
       });
       if (
         summaryState.kind !== 'working' ||
@@ -1490,7 +1501,7 @@ function App() {
           if (capturedCount(latest) > 0) {
             setSummaryState({
               kind: 'error',
-              message: `${localizeMessage(response.error ?? copy.couldNotLoadThread, copy)} ${fill(copy.canStillSummarize, { count: capturedCount(latest) })}`,
+              message: `${localizeMessage(response.error ?? copy.couldNotLoadThread, copy)} ${fill(copy.canStillSummarize, { count: listedCount(latest) })}`,
             });
             return;
           }
@@ -1522,9 +1533,7 @@ function App() {
 
     const { snapshot, tabId } = state;
     const spamHidden =
-      !showSpamRef.current &&
-      state.snapshot.fetchedAll &&
-      !state.snapshot.truncated;
+      !showSpamRef.current && sortOrderRef.current === 'top' && snapshot.filterReady;
     setExportKind(kind);
     setThreadError(null);
 
@@ -1538,7 +1547,7 @@ function App() {
           offset,
           limit: MAX_COMMENT_PAGE_THREADS,
           sortOrder: sortOrderRef.current,
-          hideFilteredComments: spamHidden,
+          hideFilteredComments: !showSpamRef.current,
         })) as CommentsPageResponse;
         if (response.videoId !== snapshot.videoId) return;
         total = response.total;
@@ -1602,12 +1611,11 @@ function App() {
 
     const { snapshot } = state;
     const videoId = snapshot.videoId;
-    const count = capturedCount(snapshot);
-    if (!videoId || count === 0) return;
+    if (!videoId || capturedCount(snapshot) === 0) return;
 
     summaryInFlightRef.current = false;
     const previous = summaryState.kind === 'success' ? summaryState.value : undefined;
-    summarizeFromPage(++summaryRunId.current, count, previous);
+    summarizeFromPage(++summaryRunId.current, listedCount(snapshot), previous);
   };
 
   useEffect(() => {
@@ -1833,17 +1841,17 @@ function App() {
     sortOrderRef.current = next;
     setSortOrder(next);
     setVisibleCount(COMMENTS_PAGE_SIZE);
-    void refreshVisibleComments(COMMENTS_PAGE_SIZE, next);
+    // The counts change with the order too, not just the list.
+    void loadSnapshot(true);
   };
 
   const isLoadingAll =
     state.kind === 'ready' && state.snapshot.status === 'loading-all';
-  // A capped thread cannot tell held comments from ones the Top pass never
-  // reached. Until the first full load, the switch itself starts that load.
+  // If YouTube's Top view could not be read to its end, a comment missing from
+  // it may just not have been reached. Until the first full load, the switch
+  // itself starts that load.
   const filterUnavailable =
-    state.kind === 'ready' &&
-    state.snapshot.fetchedAll &&
-    state.snapshot.truncated;
+    state.kind === 'ready' && state.snapshot.fetchedAll && !state.snapshot.filterReady;
   const isBusy =
     isLoadingAll || summaryState.kind === 'working' || openQuestion !== undefined;
   const toggleShowSpam = () => {
@@ -1866,7 +1874,7 @@ function App() {
       return;
     }
 
-    void refreshVisibleComments(COMMENTS_PAGE_SIZE);
+    void loadSnapshot(true);
   };
   const shownSummary =
     summaryState.kind === 'success'

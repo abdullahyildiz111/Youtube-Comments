@@ -64,6 +64,7 @@ export interface UiCopy {
   updatesAsLoad: string;
   showSpam: string;
   showSpamTitle: string;
+  showSpamNewest: string;
   showSpamUnavailable: string;
   spamHidden: string;
   exporting: string;
@@ -224,10 +225,12 @@ const EN: UiCopy = {
   updatesAsLoad: 'Updates as comments load',
   showSpam: 'Show spam',
   showSpamTitle:
-    'Also show the replies YouTube’s Top view leaves out of a thread. Off matches the reply counts on the watch page. Top-level comments are always listed.',
+    'Also list the comments and replies YouTube leaves out of its Top view, such as spam. When off, you see what the YouTube page shows.',
+  showSpamNewest:
+    'YouTube lists everything under Newest, spam included. Sort by Top to leave it out.',
   showSpamUnavailable:
-    'Load the whole thread first. Until then a reply missing from Top may simply be one the Top pass has not reached yet.',
-  spamHidden: '{count} extra comments',
+    'Load the whole thread first. Until then a comment missing from Top may simply be one the Top pass has not reached yet.',
+  spamHidden: '{count} hidden, as on YouTube',
   exporting: 'Exporting…',
   exportCsvTitle:
     'Download the loaded comments as a spreadsheet. Show spam applies.',

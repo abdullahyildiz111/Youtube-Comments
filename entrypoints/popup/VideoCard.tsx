@@ -1,9 +1,20 @@
 import { useState } from 'react';
 import type { CommentsSnapshot } from '@/lib/comments';
-import { useUiText, type UiCopy } from '@/lib/ui-text';
+import { fill, useUiText, type UiCopy } from '@/lib/ui-text';
 
 export function capturedCount(snapshot: CommentsSnapshot): number {
   return snapshot.capturedCount ?? snapshot.comments.length;
+}
+
+/** The loaded comments that are listed, without the ones hidden like on YouTube. */
+export function listedCount(snapshot: CommentsSnapshot): number {
+  return capturedCount(snapshot) - snapshot.filteredCount;
+}
+
+export function hiddenLabel(snapshot: CommentsSnapshot, copy: UiCopy, language: string): string {
+  return snapshot.filteredCount > 0
+    ? fill(copy.spamHidden, { count: snapshot.filteredCount.toLocaleString(language) })
+    : '';
 }
 
 function statusLabel(status: CommentsSnapshot['status'], copy: UiCopy): string {
@@ -48,7 +59,7 @@ export function VideoCard({ snapshot }: { snapshot: CommentsSnapshot }) {
   const isLoading = status === 'loading-all';
   const count = isLoading
     ? (snapshot.loadAllCount ?? capturedCount(snapshot))
-    : capturedCount(snapshot);
+    : listedCount(snapshot);
   const total = listedTotal(totalCommentsLabel);
   // YouTube's total is an estimate, so a thread can be complete below it, or go past it.
   const loaded = fetchedAll && !isLoading ? 1 : total && total >= count ? count / total : null;
@@ -82,7 +93,7 @@ export function VideoCard({ snapshot }: { snapshot: CommentsSnapshot }) {
               <strong>{count.toLocaleString(language)}</strong>
               {totalCommentsLabel ? ` / ${totalCommentsLabel}` : ` ${copy.metricLoaded}`}
             </span>
-            <span>{statusLabel(status, copy)}</span>
+            <span>{statusLabel(status, copy) || hiddenLabel(snapshot, copy, language)}</span>
           </div>
         </>
       )}

@@ -41,8 +41,9 @@ describe('replies shown while spam is hidden', () => {
     expect([fewer.length, featured(fewer)]).toEqual([100, 100]);
   });
 
-  it('are the ones in the Top view when there is no button', () => {
+  it('are the ones in the Top view when the button has no number', () => {
     const kept = selectShownReplies(replies, null);
     expect([kept.length, featured(kept)]).toEqual([141, 141]);
+    expect(selectShownReplies(replies.slice(141), null)).toEqual([]);
   });
 });
