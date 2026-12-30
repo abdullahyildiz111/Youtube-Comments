@@ -34,10 +34,10 @@ to "YouTube" in the title, end it with "for YouTube™".
 > Loading, sorting, searching and exporting are free and need no account. Your first 3 AI summaries need no account either. Sign in with Google to get 3 AI summaries and 5 questions every month.
 >
 > PAID PLAN
-> $7.99 a month for 200 AI summaries and questions, and automatic summaries when you open a video. Cancel any time. 14-day refund.
+> $7.99 a month for 5,000 AI summaries and questions, and automatic summaries when you open a video. Cancel any time. 14-day refund.
 >
 > YOUR DATA
-> The extension works only on YouTube. Comments are sent to our server only for an AI summary or answer, and we do not store them. We never sell your data.
+> The extension works only on YouTube. Comments and the video title are sent to our server and an AI service only for an AI summary or answer, and we do not store them. If you sign in, we store your name, email, profile picture, plan and usage. We never sell your data.
 >
 > AI can make mistakes, so check the comments before you rely on an answer.
 >
@@ -67,7 +67,7 @@ to "YouTube" in the title, end it with "for YouTube™".
 
 **Data the extension collects.** Tick these:
 
-- Personally identifiable information (name and email, after signing in)
+- Personally identifiable information (name, email and profile picture, after signing in)
 - Authentication information (the sign-in token)
 - Website content (comments, video title)
 - Web history: the ID of a video whose comments are summarized. Not a list of visited pages, but it names a page the person opened.
@@ -84,7 +84,7 @@ Then tick all three promises: not sold, not used for anything else, not used for
 
 ## For the reviewers (test instructions)
 
-> Open any YouTube video with comments and click the extension. Agree to the data notice, then choose "Load all comments". Search and export need no account. "Summarize all comments" works 3 times without an account. For questions and more summaries, sign in with any Google account; it gets 3 summaries and 5 questions.
+> Open any YouTube video with comments and click the extension. Choose "Load all comments". Loading, search and export run in the browser and need no account. "Summarize all comments" works 3 times without an account; pressing it sends the video's title and comments to our server and an AI service. For questions and more summaries, tick the box for the terms and privacy policy and sign in with any Google account; it gets 3 summaries and 5 questions.
 
 ## After the first upload
 

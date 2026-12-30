@@ -1,6 +1,10 @@
-import { ACCOUNT_MESSAGE, runAccountAction, type AccountMessage } from '@/lib/account';
+import {
+  ACCOUNT_MESSAGE,
+  readAccount,
+  runAccountAction,
+  type AccountMessage,
+} from '@/lib/account';
 import { cancelCommentCrawl, runCommentCrawl } from '@/lib/comment-crawl';
-import { hasConsent } from '@/lib/consent';
 import {
   AI_UPLOAD_MESSAGE,
   runAiTask,
@@ -47,9 +51,10 @@ function takeUpload(
 }
 
 export default defineBackground(() => {
-  // A plan can change while the browser is closed.
+  // A plan can change while the browser is closed. Before the popup was opened for
+  // the first time, there is no account to ask about.
   const refresh = async () => {
-    if (await hasConsent()) await runAccountAction('refresh');
+    if (await readAccount()) await runAccountAction('refresh');
   };
   browser.runtime.onStartup.addListener(() => void refresh());
   browser.runtime.onInstalled.addListener(() => void refresh());

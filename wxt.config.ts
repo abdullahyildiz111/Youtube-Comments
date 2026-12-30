@@ -32,10 +32,16 @@ export default defineConfig({
           browser_specific_settings: {
             gecko: {
               id: 'comment-catcher@youtubecomments.local',
+              // The first version that shows the list below when people install
+              // the extension. Older ones would need a consent page of our own.
+              strict_min_version: '140.0',
               data_collection_permissions: {
                 required: [
                   'browsingActivity' as const,
                   'websiteContent' as const,
+                  // Only after signing in: name, email, picture and the sign-in.
+                  'personallyIdentifyingInfo' as const,
+                  'authenticationInfo' as const,
                 ],
               },
             },

@@ -38,7 +38,7 @@ import { getCloudSummaryErrorMessage } from '@/lib/cloud-summarizer';
 import { PageAi, type CapturedVideo } from '@/lib/page-ai';
 import { isReplyLanguageCode } from '@/lib/languages';
 import { ACCOUNT_KEY } from '@/lib/account';
-import { whenConsented } from '@/lib/consent';
+import { whenOpened } from '@/lib/consent';
 import {
   AUTO_SUMMARIZE_KEY,
   SHOW_SPAM_KEY,
@@ -319,7 +319,7 @@ export default defineContentScript({
   runAt: 'document_idle',
 
   async main(ctx) {
-    await whenConsented();
+    await whenOpened();
     if (ctx.isInvalid) return;
 
     let activeVideoId = getYouTubeVideoId(window.location.href);

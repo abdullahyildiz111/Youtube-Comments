@@ -1,36 +1,51 @@
-const CONSENT_KEY = 'comment-catcher:consent';
+export const CONSENT_KEY = 'comment-catcher:consent';
+const OPENED_KEY = 'comment-catcher:opened';
 
-// Raise this when the extension starts to collect more, or to use it differently.
-// Everyone is then asked again.
+// Raise this when people have to accept the terms and the privacy policy again.
+// They do so the next time they sign in, see PRIVACY.md.
 const CONSENT_VERSION = 2;
 
-function isCurrent(value: unknown): boolean {
-  return (value as { version?: unknown } | undefined)?.version === CONSENT_VERSION;
+interface StoredConsent {
+  version?: unknown;
+  at?: string;
+  /** Test builds saved 'ai' for people who had only asked for a summary. */
+  to?: string;
 }
 
-/** Whether the person agreed to what the extension reads and sends. Nothing may run before. */
-export async function hasConsent(): Promise<boolean> {
+/** Whether the person accepted the terms and the privacy policy, here or on the former consent screen. */
+export async function hasAcceptedTerms(): Promise<boolean> {
   const stored = await browser.storage.local.get(CONSENT_KEY);
-  return isCurrent(stored[CONSENT_KEY]);
+  const consent = stored[CONSENT_KEY] as StoredConsent | undefined;
+  return consent?.version === CONSENT_VERSION && consent.to !== 'ai';
 }
 
-export async function giveConsent(): Promise<void> {
-  await browser.storage.local.set({
-    [CONSENT_KEY]: { version: CONSENT_VERSION, at: new Date().toISOString() },
-  });
+export async function acceptTerms(): Promise<void> {
+  if (await hasAcceptedTerms()) return;
+  const consent: StoredConsent = { version: CONSENT_VERSION, at: new Date().toISOString() };
+  await browser.storage.local.set({ [CONSENT_KEY]: consent });
 }
 
-/** Resolves once the person has agreed, which may be never. */
-export function whenConsented(): Promise<void> {
+/** Whoever used the former consent screen has opened the extension too. */
+async function wasOpened(): Promise<boolean> {
+  const stored = await browser.storage.local.get([OPENED_KEY, CONSENT_KEY]);
+  return stored[OPENED_KEY] === true || stored[CONSENT_KEY] !== undefined;
+}
+
+export async function markOpened(): Promise<void> {
+  if (!(await wasOpened())) await browser.storage.local.set({ [OPENED_KEY]: true });
+}
+
+/** Resolves once the person has opened the extension for the first time, which may be never. */
+export function whenOpened(): Promise<void> {
   return new Promise((resolve) => {
     const onChanged = (changes: Record<string, { newValue?: unknown }>, areaName: string) => {
-      if (areaName !== 'local' || !isCurrent(changes[CONSENT_KEY]?.newValue)) return;
+      if (areaName !== 'local' || changes[OPENED_KEY]?.newValue !== true) return;
       browser.storage.onChanged.removeListener(onChanged);
       resolve();
     };
     browser.storage.onChanged.addListener(onChanged);
-    void hasConsent().then((agreed) => {
-      if (!agreed) return;
+    void wasOpened().then((opened) => {
+      if (!opened) return;
       browser.storage.onChanged.removeListener(onChanged);
       resolve();
     });

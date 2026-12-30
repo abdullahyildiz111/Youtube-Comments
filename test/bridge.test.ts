@@ -33,7 +33,7 @@ function openPage() {
 describe('page bridge', () => {
   beforeEach(() => fetchVideoCommentCount.mockClear());
 
-  it('asks YouTube for nothing until the person has agreed', async () => {
+  it('asks YouTube for nothing until the person has opened the extension', async () => {
     const { page, document } = openPage();
     const { default: bridge } = await import('@/entrypoints/youtube-bridge.content');
     void bridge.main({} as never);
