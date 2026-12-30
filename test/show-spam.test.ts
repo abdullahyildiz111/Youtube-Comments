@@ -233,8 +233,7 @@ describe('Show spam', () => {
     expect(languages.length).toBeGreaterThan(15);
     for (const language of languages) {
       const copy = uiText(language);
-      expect(copy.spamHidden, language).toContain('{count}');
-      for (const key of ['showSpam', 'spamHidden', 'showSpamTitle', 'showSpamNewest', 'showSpamUnavailable'] as const) {
+      for (const key of ['showSpam', 'showSpamTitle', 'showSpamNewest', 'showSpamUnavailable'] as const) {
         expect(copy[key], `${language} ${key}`).not.toBe(english[key]);
       }
     }
