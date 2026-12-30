@@ -33,13 +33,6 @@ export const COMMENT_SORT_OPTIONS: ReadonlyArray<{
   },
 ];
 
-// A comment YouTube served through its "Top" listing. Anything reachable only
-// through "Newest" is what YouTube keeps out of the moderated view, which is
-// where banned and spam comments end up.
-export function isFeaturedByYouTube(comment: YouTubeComment): boolean {
-  return comment.featured === true;
-}
-
 export function isCommentSortOrder(value: unknown): value is CommentSortOrder {
   return value === 'top' || value === 'newest';
 }
@@ -165,8 +158,10 @@ export interface CommentsSnapshot {
   summaryError: { language: string; message: string } | null;
   sortOrder: CommentSortOrder;
   hideFilteredComments: boolean;
-  // Threads YouTube's Top ranking leaves out, whether or not they are hidden.
+  // Loaded comments that are not listed because YouTube's Top view leaves them out.
   filteredCount: number;
+  // Whether it is known what YouTube's Top view leaves out.
+  filterReady: boolean;
 }
 
 export type CollectorRequest =
@@ -369,11 +364,10 @@ export function selectShownReplies(
   replies: YouTubeComment[],
   pageCount: number | null,
 ): YouTubeComment[] {
-  if (replies.length === 0) return replies;
   const target = pageCount != null && pageCount > 0 ? pageCount : null;
   const featured = replies.filter((reply) => reply.featured === true);
-  // Nothing was marked from Top, so there is no moderated subset to match.
-  if (featured.length === 0) return replies;
+  // Also when there are none: the button then reads "Replies", without a
+  // number, and opens to nothing.
   if (featured.length === replies.length) return replies;
 
   const byRank = (left: YouTubeComment, right: YouTubeComment) => {
@@ -426,7 +420,6 @@ export function selectShownReplies(
     }
   }
 
-  if (chosen.size === 0) return featured;
   // Preserve the store's reply order; only membership changes.
   return replies.filter((reply) => chosen.has(reply.id));
 }

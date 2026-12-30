@@ -481,7 +481,8 @@ export default defineContentScript({
     // instead of the number on the page.
     const refreshPageReplyCounts = (): boolean => {
       const root = document.querySelector(COMMENTS_ROOT_SELECTOR);
-      if (!root) return false;
+      // With Newest selected, the buttons on the page count spam as well.
+      if (!root || pageSortOrder() === 'newest') return false;
       let changed = false;
       for (const thread of root.querySelectorAll('ytd-comment-thread-renderer')) {
         const count = visibleReplyCount(thread);
@@ -501,7 +502,7 @@ export default defineContentScript({
     const currentView = (): CommentView => ({
       sortOrder,
       hideFiltered: hideFilteredComments,
-      canFilter: fetchedAll && !truncated,
+      loadedAll: fetchedAll && !truncated,
     });
 
     const threadFor = (id: string): CommentThread | null => store.thread(id, currentView());
@@ -535,6 +536,10 @@ export default defineContentScript({
 
     const buildReplyDiagnostics = (limit = 12) => {
       const view = currentView();
+      const listed = (hideFiltered: boolean) => {
+        const top: CommentView = { ...view, sortOrder: 'top', hideFiltered };
+        return { threads: store.countRoots(top), comments: store.listedCount(top) };
+      };
       return {
         videoId: activeVideoId,
         fetchedAll,
@@ -542,8 +547,11 @@ export default defineContentScript({
         capturedCount: comments.size,
         totalCommentsLabel,
         showSpam: !hideFilteredComments,
-        canFilter: view.canFilter,
-        extrasHidden: store.hiddenCount({ ...view, hideFiltered: true }),
+        sortOrder,
+        knowsTopView: store.knowsTopView,
+        // What the Top list holds with Show spam off and on.
+        spamOff: listed(true),
+        spamOn: listed(false),
         threads: store.replyDiagnostics(limit),
       };
     };
@@ -572,6 +580,7 @@ export default defineContentScript({
 
     const getSnapshot = (): CommentsSnapshot => {
       const threads = threadsFrom(0, MAX_SNAPSHOT_COMMENTS);
+      const view = currentView();
       return {
         videoId: activeVideoId,
         videoTitle,
@@ -581,7 +590,7 @@ export default defineContentScript({
         status,
         comments: flattenCommentThreads(threads),
         capturedCount: comments.size,
-        threadCount: store.countRoots(),
+        threadCount: store.countRoots(view),
         capturedAt,
         fetchedAll,
         truncated,
@@ -592,7 +601,8 @@ export default defineContentScript({
         summaryError: pageAi.summaryError(activeVideoId),
         sortOrder,
         hideFilteredComments,
-        filteredCount: store.hiddenCount(currentView()),
+        filteredCount: store.hiddenCount(view),
+        filterReady: fetchedAll && store.knowsTopView,
       };
     };
 
@@ -1041,6 +1051,7 @@ export default defineContentScript({
           ok?: boolean;
           count?: number;
           truncated?: boolean;
+          topThreads?: number | null;
           totalCommentsLabel?: string | null;
           error?: string;
         } | undefined;
@@ -1056,6 +1067,7 @@ export default defineContentScript({
 
         if (!result?.ok && comments.size === 0) return null;
 
+        store.noteTopView(result?.topThreads ?? null);
         if (refreshPageReplyCounts()) capturedAt = new Date().toISOString();
         hasFetchedRanks = comments.size > 0;
         fetchedAll = true;
@@ -1068,7 +1080,7 @@ export default defineContentScript({
         publishDiagnostics(buildReplyDiagnostics());
         return {
           ok: comments.size > 0 || Boolean(result?.ok),
-          count: comments.size,
+          count: store.listedCount(currentView()),
           truncated,
           error: result?.ok ? undefined : result?.error,
         };
@@ -1193,6 +1205,7 @@ export default defineContentScript({
               for (const comment of data.comments) remember(comment);
             }
             hasFetchedRanks = true;
+            store.noteTopView(data.topThreads ?? null);
 
             refreshPageReplyCounts();
             capturedAt = new Date().toISOString();
@@ -1205,7 +1218,7 @@ export default defineContentScript({
             publishDiagnostics(buildReplyDiagnostics());
             finish({
               ok: true,
-              count: comments.size,
+              count: store.listedCount(currentView()),
               truncated: data.truncated,
             });
           };
@@ -1396,8 +1409,7 @@ export default defineContentScript({
       if (searchIndex?.key === key) return searchIndex.entries;
       if (generation !== searchGeneration) return null;
 
-      // Same set the list shows. Hide spam's fallback keeps every comment when
-      // YouTube's Top marks are missing, and search has to follow that.
+      // Same set the list shows.
       const source = await collectListedComments();
       const entries: Array<{ id: string; hay: string }> = [];
       for (let indexCursor = 0; indexCursor < source.length; indexCursor += 1) {
@@ -1560,7 +1572,7 @@ export default defineContentScript({
           videoId: activeVideoId,
           offset,
           comments: flattenCommentThreads(threads),
-          total: store.countRoots(),
+          total: store.countRoots(currentView()),
           sortOrder,
           hideFilteredComments,
         };

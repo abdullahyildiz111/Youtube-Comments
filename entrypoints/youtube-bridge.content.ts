@@ -216,6 +216,7 @@ export default defineContentScript({
             comments: [],
             count: result.count,
             truncated: result.truncated,
+            topThreads: result.topThreads,
             totalCommentsLabel: result.totalCommentsLabel,
           };
           window.postMessage(message, window.location.origin);

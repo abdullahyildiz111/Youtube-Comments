@@ -21,6 +21,7 @@ export interface CrawlRunResult {
   ok: boolean;
   count: number;
   truncated: boolean;
+  topThreads: number | null;
   totalCommentsLabel: string | null;
   error?: string;
 }
@@ -124,6 +125,7 @@ export async function runCommentCrawl(options: {
       ok: true,
       count: result.count,
       truncated: result.truncated,
+      topThreads: result.topThreads,
       totalCommentsLabel: result.totalCommentsLabel,
     };
   } catch (error) {
@@ -131,6 +133,7 @@ export async function runCommentCrawl(options: {
       ok: false,
       count: 0,
       truncated: false,
+      topThreads: null,
       totalCommentsLabel: null,
       error:
         error instanceof Error ? error.message : 'Failed to load comments from YouTube.',

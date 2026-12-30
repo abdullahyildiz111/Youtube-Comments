@@ -20,7 +20,7 @@ import { saveSummary, type SavedSummary } from '@/lib/summary-cache';
 export interface CapturedVideo {
   videoId: string;
   videoTitle: string;
-  /** Every thread in display order, each parent followed by its replies. */
+  /** Every listed thread in display order, each parent followed by its replies. */
   comments: YouTubeComment[];
   /** Comments loaded, hidden ones included. */
   loadedComments: number;
@@ -34,6 +34,8 @@ export interface PageAiOptions {
   onChange: () => void;
   onSummary: (summary: SavedSummary) => void;
 }
+
+const hidesSpam = (video: CapturedVideo) => video.comments.length < video.loadedComments;
 
 const VIDEO_CHANGED = 'The video changed before comments finished loading.';
 
@@ -94,7 +96,7 @@ export class PageAi {
         };
         await saveSummary(saved);
         if (notes) {
-          await saveNotes(videoId, notes, loadedComments).catch((error: unknown) => {
+          await saveNotes(videoId, notes, video.comments.length, hidesSpam(video)).catch((error: unknown) => {
             // Questions then read the comments again, which only takes longer.
             console.warn('The notes could not be saved', error);
           });
@@ -125,7 +127,7 @@ export class PageAi {
             language,
             question,
             history: historyForRequest(await readVideoChat(videoId)),
-            notes: await readNotes(videoId, video.loadedComments),
+            notes: await readNotes(videoId, video.comments.length, hidesSpam(video)),
           },
           video,
           run,

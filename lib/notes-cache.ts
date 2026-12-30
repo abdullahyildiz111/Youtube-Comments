@@ -8,7 +8,9 @@ const MAX_CHANGE = 0.05;
 interface SavedNotes {
   videoId: string;
   notes: string;
-  loadedComments: number;
+  /** How many comments the AI read, and whether others were hidden from it as spam. */
+  comments: number;
+  spamHidden: boolean;
   savedAt: string;
 }
 
@@ -21,13 +23,15 @@ async function readNotesCache(): Promise<SavedNotes[]> {
 export async function saveNotes(
   videoId: string,
   notes: string,
-  loadedComments: number,
+  comments: number,
+  spamHidden: boolean,
 ): Promise<void> {
   const others = (await readNotesCache()).filter((entry) => entry.videoId !== videoId);
   const saved: SavedNotes = {
     videoId,
     notes,
-    loadedComments,
+    comments,
+    spamHidden,
     savedAt: new Date().toISOString(),
   };
   await browser.storage.local.set({
@@ -35,13 +39,14 @@ export async function saveNotes(
   });
 }
 
-/** Undefined if there are none, or if the thread has changed too much since. */
+/** Undefined if there are none, or if they are about too different a set of comments. */
 export async function readNotes(
   videoId: string,
-  loadedComments: number,
+  comments: number,
+  spamHidden: boolean,
 ): Promise<string | undefined> {
   const saved = (await readNotesCache()).find((entry) => entry.videoId === videoId);
-  if (!saved) return undefined;
-  const change = Math.abs(loadedComments - saved.loadedComments);
-  return change <= saved.loadedComments * MAX_CHANGE ? saved.notes : undefined;
+  if (!saved || saved.spamHidden !== spamHidden) return undefined;
+  const change = Math.abs(comments - saved.comments);
+  return change <= saved.comments * MAX_CHANGE ? saved.notes : undefined;
 }

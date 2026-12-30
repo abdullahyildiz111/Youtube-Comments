@@ -92,6 +92,7 @@ export interface LoadAllResult {
   comments: YouTubeComment[];
   count?: number;
   truncated: boolean;
+  topThreads?: number | null;
   totalCommentsLabel?: string | null;
   error?: string;
 }
@@ -1231,6 +1232,7 @@ function parseNextResponse(
   orderedRootIds: string[];
   orderedReplyIds: string[];
   replyButtonCounts: Map<string, string>;
+  endsTopView: boolean;
 } {
   const comments = new Map<string, YouTubeComment>(
     parseEntities(data, isReply, parentId),
@@ -1248,9 +1250,13 @@ function parseNextResponse(
   // payload to look for it is most of the main-thread cost of a long crawl.
   let sortToken = scanHeader ? extractSortToken(data) : null;
   let totalCommentsLabel = scanHeader ? extractCommentsCountLabel(data) : null;
+  let endsTopView = false;
 
   for (const list of continuationLists(data)) {
     const items = flattenItems(list);
+    // "Top is selected, so you'll see featured comments", the line YouTube
+    // draws below the last comment of its Top view.
+    if (items.some((item) => item.commentFilterContextViewModel)) endsTopView = true;
     const rendered = commentsFromItems(items, isReply);
     const headerToken = scanHeader ? extractSortToken(items) : null;
 
@@ -1341,6 +1347,7 @@ function parseNextResponse(
     orderedRootIds,
     orderedReplyIds,
     replyButtonCounts,
+    endsTopView,
   };
 }
 
@@ -1640,6 +1647,8 @@ export async function fetchAllVideoComments(
 ): Promise<{
   count: number;
   truncated: boolean;
+  // Threads in YouTube's Top view, or null if it was not read to its end.
+  topThreads: number | null;
   totalCommentsLabel: string | null;
 }> {
   const videoId =
@@ -1659,7 +1668,7 @@ export async function fetchAllVideoComments(
   if (onPage) {
     await waitForWatchId(videoId);
     if (!stillHere()) {
-      return { count: 0, truncated: false, totalCommentsLabel: null };
+      return { count: 0, truncated: false, topThreads: null, totalCommentsLabel: null };
     }
   }
 
@@ -1711,6 +1720,7 @@ export async function fetchAllVideoComments(
   const newestReplyCursors = new Map<string, number>();
   let topCursor = 0;
   let newestCursor = 0;
+  let topViewEnded = false;
 
   // Nested replies share the root id before the dot, so every continuation
   // of a thread, including "View reply" pages, belongs to the root's chain.
@@ -1963,6 +1973,12 @@ export async function fetchAllVideoComments(
     // batch also carries replies that are not part of that listing, and
     // marking those featured makes Hide spam keep comments the page hides.
     if (next.sort === 'top') {
+      if (!next.isReply) {
+        // An empty answer that names no next page is a hiccup, not the end.
+        topViewEnded =
+          parsed.pageTokens.length === 0 &&
+          (parsed.endsTopView || parsed.orderedRootIds.length > 0);
+      }
       const rendered = new Set<string>([
         ...parsed.orderedRootIds,
         ...parsed.orderedReplyIds,
@@ -2122,6 +2138,9 @@ export async function fetchAllVideoComments(
       failedTokens > 0 ||
       pageQueue.length > 0 ||
       replyQueue.length > 0,
+    topThreads: topViewEnded
+      ? [...featuredIds].filter((id) => !parentCommentId(id) && held.has(id)).length
+      : null,
     totalCommentsLabel,
   };
 }

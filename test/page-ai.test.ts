@@ -117,8 +117,10 @@ describe('summaries', () => {
     // Nothing is shown as running afterwards.
     expect(runs.at(-1)).toEqual([]);
     expect(await cached('hugehugehug')).toBe('All in all.');
-    expect(await readNotes('hugehugehug', 40_100)).toContain('The music');
-    expect(await readNotes('hugehugehug', 50_000)).toBeUndefined();
+    expect(await readNotes('hugehugehug', 40_100, false)).toContain('The music');
+    expect(await readNotes('hugehugehug', 50_000, false)).toBeUndefined();
+    // They are about spam as well, so they say nothing about the thread without it.
+    expect(await readNotes('hugehugehug', 40_000, true)).toBeUndefined();
   }, 30_000);
 
   it('stay with their video when another one is opened meanwhile', async () => {
