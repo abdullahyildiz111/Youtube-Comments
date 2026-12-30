@@ -37,6 +37,26 @@ tab once after installing or updating the extension.
 
 Use `npm run build` to create a production Chromium build in `.output/`.
 
+## What people agree to
+
+There is no question before the first use. Loading, sorting, searching and exporting
+comments work right away, because nothing about them leaves the browser.
+
+- **First summary:** a line above the button says that the video's title and comments go
+  to our server and an AI service. Asking for the summary is how people agree, so there is
+  no extra step.
+- **First sign-in:** one checkbox for the terms and the privacy policy, with a sentence
+  about what is stored. It covers summaries and questions as well.
+- Both are asked once and kept in the browser (`lib/consent.ts`). Whoever agreed on the
+  consent screen of an earlier version is not asked again.
+- The background checks this again before it sends comments or starts a sign-in, and
+  **Auto** waits for it too.
+- The extension reads nothing on YouTube until the popup has been opened once.
+- Firefox shows the data types from `wxt.config.ts` when people install the extension,
+  which needs Firefox 140 or later.
+
+`PRIVACY.md` says what to do when any of this changes.
+
 ## Current collection behavior
 
 - No YouTube API key is required.
