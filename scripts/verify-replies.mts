@@ -1,7 +1,8 @@
 // Crawls a real video with the same fetchAllVideoComments entry point the
 // extension background crawl uses (lib/comment-crawl.ts → innertube-comments),
-// then runs the panel's CommentStore. Prints reply counts with Show spam off
-// (YouTube parity) and on (extras) next to YouTube's own Top button totals.
+// then runs the panel's CommentStore. Prints what is listed with Show spam off
+// and on next to what YouTube's own Top view holds: its threads, and the reply
+// totals on their buttons.
 //
 //   npx tsx scripts/verify-replies.mts <videoId> [--hl=tr] [--gl=TR] [--threads=5]
 //     [--record=file.json] [--replay=file.json] [--flaky=0.05] [--dead=0.01]
@@ -69,6 +70,7 @@ if (replayPath) {
 // YouTube's reply totals, read straight off the raw Top pages rather than
 // through the extension's parser.
 const buttonTotals = new Map<string, string>();
+const topThreads = new Set<string>();
 const moderated = { top: 0, newest: 0, none: 0 };
 const walk = (value: unknown, sort: Sort): void => {
   if (!value || typeof value !== 'object') return;
@@ -79,7 +81,10 @@ const walk = (value: unknown, sort: Sort): void => {
     const id = thread.commentViewModel?.commentViewModel?.commentId;
     const text = thread.replies?.commentRepliesRenderer?.viewReplies?.buttonRenderer?.text;
     const label = text?.simpleText ?? text?.runs?.map((run: { text: string }) => run.text).join('');
-    if (sort === 'top' && id && label) buttonTotals.set(id, label);
+    if (sort === 'top' && id && !id.includes('.')) {
+      topThreads.add(id);
+      if (label) buttonTotals.set(id, label);
+    }
   }
   for (const child of Object.values(node)) walk(child, sort);
 };
@@ -121,15 +126,16 @@ const result = await fetchAllVideoComments(
     return data;
   },
 );
+store.noteTopView(result.topThreads);
 if (recordPath) writeFileSync(recordPath, JSON.stringify(recorded));
 
 const all = [...store.comments.values()];
 const roots = all.filter((comment) => !comment.isReply);
-// Show spam OFF = YouTube parity (trim to Top). Show spam ON = extras too.
+// Show spam OFF = YouTube's Top view. Show spam ON = everything.
 const parity: CommentView = {
   sortOrder: 'top',
   hideFiltered: true,
-  canFilter: !result.truncated,
+  loadedAll: !result.truncated,
 };
 const extras: CommentView = { ...parity, hideFiltered: false };
 const listed = (view: CommentView) => {
@@ -163,6 +169,7 @@ console.log(
     header: result.totalCommentsLabel,
     loaded: result.count,
     truncated: result.truncated,
+    topThreads: result.topThreads,
     requests: requestCount(),
     injectedFailures: injected,
     deadTokens: dead.size,
@@ -187,11 +194,10 @@ console.log(
   '| Thread | YouTube (Top button) | Newest toolbar | Show spam OFF | Show spam ON |',
 );
 console.log('|---|---:|---:|---:|---:|');
+const buttonTotal = (id: string) =>
+  Number((buttonTotals.get(id) ?? '').replace(/[^\d]/g, '')) || 0;
 const byButton = roots
-  .map((root) => ({
-    root,
-    total: Number((buttonTotals.get(root.id) ?? '').replace(/[^\d]/g, '')) || 0,
-  }))
+  .map((root) => ({ root, total: buttonTotal(root.id) }))
   .sort((left, right) => right.total - left.total)
   .slice(0, threadLimit);
 for (const { root } of byButton) {
@@ -201,6 +207,10 @@ for (const { root } of byButton) {
   );
 }
 console.log('');
+const topReplies = [...topThreads].reduce((sum, id) => sum + buttonTotal(id), 0);
+console.log(
+  `YouTube Top: ${topThreads.size} threads + ${topReplies} replies = ${topThreads.size + topReplies}. YouTube header: ${result.totalCommentsLabel}.`,
+);
 console.log(
   `Top-level: OFF ${parityListed.roots} / ON ${extrasListed.roots}. Comments listed: OFF ${parityListed.total} / ON ${extrasListed.total}. Extra comments hidden: ${store.hiddenCount(parity)}.`,
 );
