@@ -44,6 +44,7 @@ import {
   type AccountReply,
   type AccountState,
 } from '@/lib/account';
+import { agreeTo, CONSENT_KEY, readAgreements } from '@/lib/consent';
 import { languageLabel, REPLY_LANGUAGES } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
@@ -95,6 +96,7 @@ import {
   WindowIcon,
 } from './icons';
 import { ResizeHandle } from './ResizeHandle';
+import { LinkedText } from './LinkedText';
 import { GoogleSignIn } from './SignIn';
 import { AmbientGlow, VideoCard, capturedCount } from './VideoCard';
 import {
@@ -911,8 +913,9 @@ function App() {
   const [account, setAccount] = useState<AccountState>();
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState({ ai: false, terms: false });
   const autoAllowed = mayAutoSummarize(account);
-  const autoSummarize = autoSwitchedOn && autoAllowed;
+  const autoSummarize = autoSwitchedOn && autoAllowed && agreed.ai;
   const signedOut = account?.kind === 'signed-out';
   const [guestUsed, setGuestUsed] = useState(0);
   const guestLeft = Math.max(0, GUEST_SUMMARIES - guestUsed);
@@ -1007,6 +1010,7 @@ function App() {
       setReplyLanguage(language);
     });
     void readAccount().then(setAccount);
+    void readAgreements().then(setAgreed);
     void readGuestSummaries().then(setGuestUsed);
     const refreshAccount = () => void sendAccountAction('refresh');
     refreshAccount();
@@ -1071,6 +1075,8 @@ function App() {
       if (ACCOUNT_KEY in changes) {
         setAccount(changes[ACCOUNT_KEY]?.newValue as AccountState | undefined);
       }
+
+      if (CONSENT_KEY in changes) void readAgreements().then(setAgreed);
 
       if (GUEST_KEY in changes) void readGuestSummaries().then(setGuestUsed);
 
@@ -1292,6 +1298,8 @@ function App() {
   const runAccountAction = async (action: AccountMessage['action']) => {
     setAccountBusy(true);
     setAccountError(null);
+    // The button only works with a tick in the checkbox, or once they had agreed.
+    if (action === 'sign-in') await agreeTo('terms');
     const reply = await sendAccountAction(action);
     setAccountBusy(false);
     if (reply.error) setAccountError(localizeMessage(reply.error, copy));
@@ -1885,6 +1893,7 @@ function App() {
   const signIn = {
     busy: accountBusy,
     error: accountError,
+    askToAgree: !agreed.terms,
     onSignIn: () => void runAccountAction('sign-in'),
   };
   const asksToSignIn =
@@ -1893,6 +1902,13 @@ function App() {
       signedOut &&
       (mustSignIn || summaryState.message === copy.signInRequired));
   const noSummariesLeft = isUsedUp(account, 'summaries');
+  // Belongs above every button that sends comments: pressing it is how people agree.
+  const aiNotice = agreed.ai ? undefined : (
+    <p className="ai-notice">
+      <LinkedText text={copy.agreeAi} />
+    </p>
+  );
+  const agreeAndRun = (ask: () => void) => () => void agreeTo('ai').then(ask);
   const noQuestionsLeft = isUsedUp(account, 'questions');
   const allowance =
     account?.kind === 'signed-in'
@@ -1999,6 +2015,7 @@ function App() {
             account={account}
             busy={accountBusy}
             error={accountError}
+            askToAgree={!agreed.terms}
             onAction={(action) => void runAccountAction(action)}
           />
         )}
@@ -2070,16 +2087,17 @@ function App() {
                   {summaryState.kind === 'idle' && !mustSignIn && !noSummariesLeft && (
                     <>
                       <p>{autoSummarize ? copy.autoSummarizeOn : copy.summarizeIntro}</p>
+                      {aiNotice}
                       <button
                         type="button"
                         className="summary-button"
-                        onClick={summarizeAllComments}
+                        onClick={agreeAndRun(summarizeAllComments)}
                         disabled={isBusy}
                       >
                         {autoSummarize ? copy.summarizeNow : copy.summarizeAll}
                       </button>
                       {allowance && <p className="allowance">{allowance}</p>}
-                      <p className="note">{copy.privacyNote}</p>
+                      {agreed.ai && <p className="note">{copy.privacyNote}</p>}
                     </>
                   )}
 
@@ -2121,18 +2139,21 @@ function App() {
                         </button>
                       ) : (
                         !noSummariesLeft && (
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={
-                              capturedCount(state.snapshot) > 0
-                                ? summarizeCapturedComments
-                                : summarizeAllComments
-                            }
-                            disabled={isBusy}
-                          >
-                            {copy.tryAgain}
-                          </button>
+                          <>
+                            {aiNotice}
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={agreeAndRun(
+                                capturedCount(state.snapshot) > 0
+                                  ? summarizeCapturedComments
+                                  : summarizeAllComments,
+                              )}
+                              disabled={isBusy}
+                            >
+                              {copy.tryAgain}
+                            </button>
+                          </>
                         )
                       )}
                     </>
@@ -2143,6 +2164,7 @@ function App() {
                       <p className="summary-text" dir="auto">
                         {shownSummary.text}
                       </p>
+                      {!mustSignIn && !noSummariesLeft && aiNotice}
                       <div className="summary-meta">
                         <p className="note">
                           {summaryUpdating
@@ -2164,7 +2186,7 @@ function App() {
                         <button
                           type="button"
                           className="chip"
-                          onClick={summarizeAllComments}
+                          onClick={agreeAndRun(summarizeAllComments)}
                           disabled={
                             isBusy ||
                             mustSignIn ||
@@ -2194,7 +2216,7 @@ function App() {
                       <input
                         type="checkbox"
                         checked={autoSummarize}
-                        disabled={!autoAllowed}
+                        disabled={!autoAllowed || !agreed.ai}
                         onChange={() => {
                           const next = !autoSummarize;
                           setAutoSwitchedOn(next);
@@ -2241,8 +2263,9 @@ function App() {
                         : undefined
                     }
                     signIn={signedOut ? signIn : undefined}
+                    notice={aiNotice}
                     messages={chatMessages}
-                    onSend={(question) => void sendChatQuestion(question)}
+                    onSend={(question) => agreeAndRun(() => void sendChatQuestion(question))()}
                     onClear={clearChat}
                   />
                 )}

@@ -17,8 +17,8 @@ export const INNERTUBE_BRIDGE = {
   countRequest: 'comment-catcher:comment-count',
   countResult: 'comment-catcher:comment-count-result',
   ready: 'comment-catcher:bridge-ready',
-  // The person agreed to what the extension does. The bridge cannot look that
-  // up itself, and asks YouTube for nothing before.
+  // The person has opened the extension before. The bridge cannot look that up
+  // itself, and asks YouTube for nothing until then.
   allow: 'comment-catcher:bridge-allow',
   clientRequest: 'comment-catcher:client',
   clientResult: 'comment-catcher:client-result',

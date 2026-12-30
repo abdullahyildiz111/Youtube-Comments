@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { markOpened } from '@/lib/consent';
 import App from './App.tsx';
-import { ConsentGate } from './Consent';
 import {
   applyActionPopupSize,
   currentPopupWindowId,
@@ -43,10 +43,11 @@ if (!isDetachedPopup()) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ConsentGate>
+// The YouTube page waits for this the first time, and the popup asks it for the comments.
+void markOpened().finally(() => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
       <App />
-    </ConsentGate>
-  </React.StrictMode>,
-);
+    </React.StrictMode>,
+  );
+});

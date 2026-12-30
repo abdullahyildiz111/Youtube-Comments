@@ -38,7 +38,7 @@ import { getCloudSummaryErrorMessage } from '@/lib/cloud-summarizer';
 import { PageAi, type CapturedVideo } from '@/lib/page-ai';
 import { isReplyLanguageCode } from '@/lib/languages';
 import { ACCOUNT_KEY } from '@/lib/account';
-import { whenConsented } from '@/lib/consent';
+import { CONSENT_KEY, whenOpened } from '@/lib/consent';
 import {
   AUTO_SUMMARIZE_KEY,
   SHOW_SPAM_KEY,
@@ -319,7 +319,7 @@ export default defineContentScript({
   runAt: 'document_idle',
 
   async main(ctx) {
-    await whenConsented();
+    await whenOpened();
     if (ctx.isInvalid) return;
 
     let activeVideoId = getYouTubeVideoId(window.location.href);
@@ -1657,7 +1657,7 @@ export default defineContentScript({
         publishUpdate();
       }
 
-      if (!(AUTO_SUMMARIZE_KEY in changes) && !(ACCOUNT_KEY in changes)) return;
+      if (![AUTO_SUMMARIZE_KEY, ACCOUNT_KEY, CONSENT_KEY].some((key) => key in changes)) return;
       void getAutoSummarizeEnabled().then((enabled) => {
         // The account also changes with every AI request, which starts nothing.
         if (enabled === autoEnabled) return;

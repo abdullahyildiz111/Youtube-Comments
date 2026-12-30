@@ -152,13 +152,10 @@ export interface UiCopy {
   cancelFailed: string;
   privacyPolicy: string;
   terms: string;
-  consentTitle: string;
-  consentRead: string;
-  consentSend: string;
-  consentAccount: string;
-  consentPromise: string;
-  consentAgree: string;
-  consentDecline: string;
+  /** Links are written as [text](/page), see LinkedText. */
+  agreeAi: string;
+  agreeTerms: string;
+  signInNote: string;
 }
 
 const EN: UiCopy = {
@@ -323,16 +320,11 @@ const EN: UiCopy = {
     'Your subscription could not be cancelled, so nothing was deleted. Please try again later.',
   privacyPolicy: 'Privacy policy',
   terms: 'Terms',
-  consentTitle: 'Before you start',
-  consentRead:
-    'On YouTube video pages, the extension reads the video title, the channel and the comments, and loads the rest of the comments from YouTube. This stays in your browser.',
-  consentSend:
-    'When you ask for a summary or an answer, or switch on automatic summaries, it sends the comment texts and their like counts, the video title and ID, and your question to our server, which passes them to an AI service. We do not store them.',
-  consentAccount:
-    'If you sign in with Google, we store your name, email address, profile picture, plan and monthly counts.',
-  consentPromise: 'We never sell your data or use it for ads.',
-  consentAgree: 'I agree',
-  consentDecline: 'Not now',
+  agreeAi:
+    'By asking for a summary or answer, you agree that this video’s title and comments go to our server and an AI service. We do not store them. [Privacy policy](/privacy)',
+  agreeTerms: 'I agree to the [Terms](/terms) and [Privacy Policy](/privacy).',
+  signInNote:
+    'We save your name, email, picture, plan and usage. For summaries and answers, the video title and comments go to an AI service.',
 };
 
 // The server can be older or newer than the extension, so its earlier wordings stay here.

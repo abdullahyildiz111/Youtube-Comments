@@ -82,8 +82,7 @@ p {
   height: 16px;
 }
 
-.app-shell svg,
-.consent svg {
+.app-shell svg {
   fill: currentColor;
 }
 
@@ -406,6 +405,32 @@ p {
   background: #f3f6fc;
 }
 
+.sign-in-terms {
+  display: grid;
+  gap: 6px;
+}
+
+.sign-in-terms label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.sign-in-terms input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--red);
+}
+
+.sign-in-terms a,
+.ai-notice a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+
 .google-button svg {
   width: 18px;
   height: 18px;
@@ -687,6 +712,10 @@ main > * {
 .summary-card > .note {
   margin-top: -4px;
   text-align: center;
+}
+
+.ai-notice {
+  color: var(--soft);
 }
 
 .summary-text {
@@ -1313,74 +1342,6 @@ main > * {
 
 .sub-thread.is-flush > .sub-thread-content {
   margin-inline-start: 0;
-}
-
-/* The question before anything is read */
-
-.consent {
-  height: 100%;
-  padding: 26px 24px 22px;
-  overflow: auto;
-  background: var(--card);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.consent .brand-mark {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border-radius: 12px;
-}
-
-.consent .brand-mark svg {
-  width: 26px;
-  height: 26px;
-}
-
-.consent h1 {
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-.consent ul {
-  margin: 4px 0;
-  padding: 0;
-  display: grid;
-  gap: 14px;
-  list-style: none;
-}
-
-.consent li {
-  display: grid;
-  grid-template-columns: 20px 1fr;
-  gap: 12px;
-}
-
-.consent li svg {
-  width: 20px;
-  height: 20px;
-  color: var(--red);
-}
-
-.consent strong {
-  font-weight: 650;
-}
-
-.consent-actions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: auto;
-}
-
-.consent-actions .primary-button {
-  min-height: 42px;
-  padding-inline: 26px;
-  border-radius: 21px;
-  font-size: 14px;
 }
 
 /* Corner to pull the popup larger */

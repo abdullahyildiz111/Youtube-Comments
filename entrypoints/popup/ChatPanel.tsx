@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { ChatMessage } from '@/lib/chat-cache';
 import { useUiText } from '@/lib/ui-text';
 import { GoogleSignIn, type SignInProps } from './SignIn';
@@ -15,6 +15,8 @@ interface ChatPanelProps {
   onUpgrade?: () => void;
   /** Set while signed out, because questions need an account. */
   signIn?: SignInProps;
+  /** What asking sends, until they have agreed to it once. */
+  notice?: ReactNode;
   messages: ChatMessage[];
   onSend: (question: string) => void;
   onClear: () => void;
@@ -29,6 +31,7 @@ export function ChatPanel({
   error,
   onUpgrade,
   signIn,
+  notice,
   messages,
   onSend,
   onClear,
@@ -100,6 +103,7 @@ export function ChatPanel({
         </>
       ) : (
         <>
+          {notice}
           {messages.length === 0 && !sending && (
             <div className="chat-suggestions">
               {suggestions.map((suggestion) => (
