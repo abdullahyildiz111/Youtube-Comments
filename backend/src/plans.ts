@@ -14,10 +14,7 @@ export interface PlanLimits {
   total?: number;
 }
 
-export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
-  free: { summaries: 3, questions: 5 },
-  paid: { total: 200 },
-};
+export const FREE_LIMITS = { summaries: 3, questions: 5 } satisfies PlanLimits;
 
 /**
  * Summaries people can try before they sign in. The extension counts these, and
@@ -25,8 +22,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
  */
 export const GUEST_SUMMARIES = 3;
 
-export function isAllowed(plan: PlanName, usage: Usage, kind: ActionKind): boolean {
-  const limits = PLAN_LIMITS[plan];
+export function isAllowed(limits: PlanLimits, usage: Usage, kind: ActionKind): boolean {
   const ownUse = kind === 'summary' ? usage.summaries : usage.questions;
   const ownLimit = kind === 'summary' ? limits.summaries : limits.questions;
   if (ownLimit !== undefined && ownUse >= ownLimit) return false;

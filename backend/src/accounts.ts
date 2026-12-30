@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  PLAN_LIMITS,
+  FREE_LIMITS,
   isAllowed,
   monthKey,
   nextMonth,
@@ -34,6 +34,8 @@ export interface AccountStatus {
   resetsAt: string;
   /** What to offer: buying a plan, or managing the one they have. */
   billing?: 'buy' | 'manage';
+  /** Actions a month the paid plan has. Comes with the offer to buy it. */
+  paidActions?: number;
 }
 
 export interface Subscription {
@@ -84,11 +86,15 @@ export class Accounts {
   private prepared: Promise<void> | null = null;
   // Counting is read-then-write, so each account's changes wait in line.
   private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly limits: Record<PlanName, PlanLimits>;
 
   constructor(
     private readonly pocketBase: PocketBase,
+    private readonly paidActions: number,
     private readonly sellsPlans = false,
-  ) {}
+  ) {
+    this.limits = { free: FREE_LIMITS, paid: { total: paidActions } };
+  }
 
   /** Tried again on the next request if PocketBase was not up yet. */
   ready(): Promise<void> {
@@ -163,7 +169,7 @@ export class Accounts {
         this.subscription(user.id),
         this.usage(user, month),
       ]);
-      if (!isAllowed(planOf(subscription), usage, kind)) {
+      if (!isAllowed(this.limits[planOf(subscription)], usage, kind)) {
         return { allowed: false, status: this.describe(user, subscription, usage) };
       }
       const next = await this.count(user, month, usage, kind, 1);
@@ -243,11 +249,14 @@ export class Accounts {
       email: user.email,
       plan,
       used,
-      limits: PLAN_LIMITS[plan],
+      limits: this.limits[plan],
       resetsAt: nextMonth(),
     };
     if (this.sellsPlans && isRunning(subscription)) status.billing = 'manage';
-    else if (this.sellsPlans && plan === 'free') status.billing = 'buy';
+    else if (this.sellsPlans && plan === 'free') {
+      status.billing = 'buy';
+      status.paidActions = this.paidActions;
+    }
     return status;
   }
 

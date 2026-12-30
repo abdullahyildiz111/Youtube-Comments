@@ -1896,7 +1896,7 @@ function App() {
   const noQuestionsLeft = isUsedUp(account, 'questions');
   const allowance =
     account?.kind === 'signed-in'
-      ? usageMeters(account.status, copy)[0]?.text
+      ? usageMeters(account.status, copy, replyLanguage)[0]?.text
       : !signedOut
         ? undefined
         : mustSignIn

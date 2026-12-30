@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import type { Hono } from 'hono';
 import type { AppConfig } from './config.js';
-import { GUEST_SUMMARIES, PLAN_LIMITS } from './plans.js';
+import { FREE_LIMITS, GUEST_SUMMARIES } from './plans.js';
 
 const FOLDER = new URL('../site/', import.meta.url);
 
@@ -67,9 +67,9 @@ export function addSite(app: Hono, config: AppConfig): void {
     seller: config.sellerName,
     email: config.supportEmail,
     guestSummaries: String(GUEST_SUMMARIES),
-    freeSummaries: String(PLAN_LIMITS.free.summaries),
-    freeQuestions: String(PLAN_LIMITS.free.questions),
-    paidActions: String(PLAN_LIMITS.paid.total),
+    freeSummaries: String(FREE_LIMITS.summaries),
+    freeQuestions: String(FREE_LIMITS.questions),
+    paidActions: config.paidMonthlyActions.toLocaleString('en-US'),
     clientToken: config.paddleClientToken,
     environment: config.paddleClientToken.startsWith('live_') ? 'production' : 'sandbox',
     storeUrl: config.storeUrl,

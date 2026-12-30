@@ -337,7 +337,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal((await account(api, token)).used.summaries, 0);
   });
 
-  it('gives 200 actions while a subscription runs, and the free plan after it', async () => {
+  it('gives 5000 actions while a subscription runs, and the free plan after it', async () => {
     const api = await startApi();
     const { token } = (await signIn(api, 'margaret')).body;
     for (let used = 0; used < 3; used += 1) await summarize(api, token);
@@ -357,7 +357,18 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     const paid = await summarize(api, token);
     assert.equal(paid.status, 200);
     assert.equal(paid.body.account.plan, 'paid');
-    assert.deepEqual(paid.body.account.limits, { total: 200 });
+    assert.deepEqual(paid.body.account.limits, { total: 5_000 });
+
+    // The last of them, and then no more.
+    const usage = `${pocketBaseUrl}/api/collections/ai_usage/records`;
+    const [counts] = (await send('GET', `${usage}?filter=(user='${user!.id}')`, undefined, serviceToken)).body
+      .items as Array<{ id: string }>;
+    await send('PATCH', `${usage}/${counts!.id}`, { summaries: 4_000, questions: 999 }, serviceToken);
+    assert.equal((await ask(api, token)).status, 200);
+    const refused = await summarize(api, token);
+    assert.equal(refused.status, 402);
+    assert.equal(refused.body.code, 'PLAN_LIMIT');
+    assert.equal(refused.body.error, 'You have used all your AI actions for this month.');
 
     const { id } = created.body as unknown as { id: string };
     await send('PATCH', `${records}/${id}`, { paid_until: new Date(Date.now() - 1_000).toISOString() }, serviceToken);
@@ -378,6 +389,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     });
     const { token, account: fresh } = (await signIn(api, 'radia')).body;
     assert.equal(fresh.billing, 'buy');
+    assert.equal(fresh.paidActions, 5_000);
     const press = (path: string) => send('POST', `${api}${path}`, undefined, `Bearer ${token}`);
     assert.equal((await send('POST', `${api}/billing/checkout`)).status, 401);
     assert.equal((await press('/billing/portal')).status, 404);

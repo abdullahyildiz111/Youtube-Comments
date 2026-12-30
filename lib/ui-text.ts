@@ -310,7 +310,7 @@ const EN: UiCopy = {
   signInFailed: 'Sign-in failed. Please try again.',
   signInNotReady: 'Sign-in is not set up yet.',
   upgrade: 'Upgrade',
-  upgradeHint: 'The paid plan has 200 AI actions a month and automatic summaries.',
+  upgradeHint: 'The paid plan has {limit} AI actions a month and automatic summaries.',
   manageSubscription: 'Manage subscription',
   paymentsUnavailable: 'Payments are unavailable right now. Please try again shortly.',
   deleteAccount: 'Delete account',

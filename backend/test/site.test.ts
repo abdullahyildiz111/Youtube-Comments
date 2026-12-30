@@ -35,7 +35,7 @@ describe('website', () => {
     );
     assert.match(
       seen.get('/')!,
-      /3 AI summaries to try[\s\S]*3 AI summaries and 5 questions every month[\s\S]*200 AI actions/,
+      /3 AI summaries to try[\s\S]*3 AI summaries and 5 questions every month[\s\S]*5,000 AI actions/,
     );
     assert.match(seen.get('/terms')!, /Ada &#60;Lovelace&#62;/);
     assert.match(seen.get('/')!, /Coming soon/);

@@ -5,21 +5,23 @@ import { Allowance } from '../src/allowance.js';
 import { MonthlyBudget, type SpendStore } from '../src/budget.js';
 import { AiError } from '../src/errors.js';
 import { UsageCounter } from '../src/limits.js';
-import { isAllowed, monthKey, nextMonth } from '../src/plans.js';
+import { FREE_LIMITS, isAllowed, monthKey, nextMonth } from '../src/plans.js';
 
 const overBudget = (error: unknown) => error instanceof AiError && error.code === 'MONTHLY_BUDGET';
 
 describe('plans', () => {
   it('limits summaries and questions separately on the free plan', () => {
-    assert.equal(isAllowed('free', { summaries: 2, questions: 5 }, 'summary'), true);
-    assert.equal(isAllowed('free', { summaries: 3, questions: 0 }, 'summary'), false);
-    assert.equal(isAllowed('free', { summaries: 3, questions: 4 }, 'question'), true);
-    assert.equal(isAllowed('free', { summaries: 0, questions: 5 }, 'question'), false);
+    assert.deepEqual(FREE_LIMITS, { summaries: 3, questions: 5 });
+    assert.equal(isAllowed(FREE_LIMITS, { summaries: 2, questions: 5 }, 'summary'), true);
+    assert.equal(isAllowed(FREE_LIMITS, { summaries: 3, questions: 0 }, 'summary'), false);
+    assert.equal(isAllowed(FREE_LIMITS, { summaries: 3, questions: 4 }, 'question'), true);
+    assert.equal(isAllowed(FREE_LIMITS, { summaries: 0, questions: 5 }, 'question'), false);
   });
 
   it('limits both together on the paid plan', () => {
-    assert.equal(isAllowed('paid', { summaries: 150, questions: 49 }, 'question'), true);
-    assert.equal(isAllowed('paid', { summaries: 150, questions: 50 }, 'summary'), false);
+    const paid = { total: 5_000 };
+    assert.equal(isAllowed(paid, { summaries: 4_000, questions: 999 }, 'question'), true);
+    assert.equal(isAllowed(paid, { summaries: 4_000, questions: 1_000 }, 'summary'), false);
   });
 
   it('starts again on the first of the month, also after December', () => {

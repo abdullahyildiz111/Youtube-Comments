@@ -153,7 +153,8 @@ export function createApp(config: AppConfig) {
           priceId: config.paddlePriceId,
         })
       : null;
-  const accounts = pocketBase && new Accounts(pocketBase, paddle !== null);
+  const accounts =
+    pocketBase && new Accounts(pocketBase, config.paidMonthlyActions, paddle !== null);
   accounts?.ready().catch((error: unknown) => {
     console.error('PocketBase is not ready. The next request tries again.', error);
   });

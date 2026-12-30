@@ -200,6 +200,11 @@ describe('config', () => {
     assert.equal(config.aiRequestGapMs, 0);
   });
 
+  it('gives the paid plan 5000 actions unless told otherwise', () => {
+    const actions = (value?: string) => readConfig({ PAID_MONTHLY_ACTIONS: value }).paidMonthlyActions;
+    assert.deepEqual([undefined, '', '0', 'many', '300'].map(actions), [5_000, 5_000, 5_000, 5_000, 300]);
+  });
+
   it('limits the whole service only when asked to', () => {
     const limits = (env: NodeJS.ProcessEnv) => {
       const { dailyAiCallLimit, monthlyAiBudgetUsd } = readConfig(env);

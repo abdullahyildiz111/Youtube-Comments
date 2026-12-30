@@ -19,6 +19,8 @@ export interface AccountStatus {
   resetsAt: string;
   /** What to offer: buying a plan, or managing the one they have. Missing if neither works. */
   billing?: 'buy' | 'manage';
+  /** Actions a month the paid plan has. Comes with the offer to buy it. */
+  paidActions?: number;
 }
 
 export type AccountState =
