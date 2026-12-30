@@ -141,7 +141,8 @@ function send(context: Context, { status, body, retryAfterSeconds }: Outcome): R
     : context.body(null, status as StatusCode);
 }
 
-export function createApp(config: AppConfig) {
+/** Tests can name another owner. It cannot be set from the environment. */
+export function createApp(config: AppConfig, ownerEmailHash?: string) {
   const app = new Hono();
   const minuteLimiter = new MinuteLimiter(config.rateLimitPerMinute);
   const dailyRequests = new UsageCounter(config.dailyLimitPerClient);
@@ -162,7 +163,7 @@ export function createApp(config: AppConfig) {
         })
       : null;
   const accounts =
-    pocketBase && new Accounts(pocketBase, config.paidMonthlyActions, paddle !== null);
+    pocketBase && new Accounts(pocketBase, config.paidMonthlyActions, paddle !== null, ownerEmailHash);
   const accountBudgets =
     accounts &&
     new AccountBudgets(config.paidMonthlyAiUsd * 1_000_000, (userId) => accounts.spendStore(userId));
@@ -373,6 +374,8 @@ export function createApp(config: AppConfig) {
     if (isRunning(current)) {
       return paddle.createPortalSession(current.customer_id!, current.provider_id!);
     }
+    // The owner has everything already.
+    if (await accounts.isUnlimited(user)) return null;
     return paddle.createCheckout(user.id, `${config.siteUrl}/checkout`);
   });
 
@@ -409,6 +412,7 @@ export function createApp(config: AppConfig) {
     account?: AccountStatus;
     /** What the AI may cost for this person. Only the paid plan has such a limit. */
     budget?: MonthlyBudget;
+    unlimited?: boolean;
   }
 
   /** Counts one summary or question, however many AI calls it takes. */
@@ -433,11 +437,18 @@ export function createApp(config: AppConfig) {
       }
       const user = (await accounts.verify(token))?.user;
       if (!user) return SIGN_IN;
-      if (!minuteLimiter.allow(user.id)) return TOO_MANY;
+      const unlimited = await accounts.isUnlimited(user);
+      if (!unlimited && !minuteLimiter.allow(user.id)) return TOO_MANY;
       const taken = await accounts.take(user, kind);
       if (!taken.allowed) return limitReached(kind, taken.status);
       const budget = taken.status.plan === 'paid' ? accountBudgets?.of(user.id) : undefined;
-      return { client, user, account: taken.status, budget };
+      return {
+        client,
+        user,
+        account: taken.status,
+        budget,
+        unlimited: taken.status.unlimited === true,
+      };
     } catch (error) {
       return accountsUnavailable(error);
     }
@@ -503,7 +514,7 @@ export function createApp(config: AppConfig) {
           onProgress: (done: number, total: number) => void = () => {},
         ): Promise<Outcome> => {
           try {
-            const sources = { ...ai, accountBudget: payer.budget };
+            const sources = { ...ai, accountBudget: payer.budget, unlimited: payer.unlimited === true };
             const reading = await readThread(sources, request, plan, { signal, onProgress });
             return {
               status: 200,

@@ -53,6 +53,12 @@ export class UsageCounter {
     return true;
   }
 
+  /** Counts calls of the owner's account, which no limit stops. */
+  takeUnlimited(key: string, amount = 1, now = Date.now()): void {
+    this.roll(now);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + amount);
+  }
+
   /** Gives back what was not used after all. */
   refund(key: string, amount = 1, now = Date.now()): void {
     this.roll(now);

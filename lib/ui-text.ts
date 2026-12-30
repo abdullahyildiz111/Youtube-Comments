@@ -132,6 +132,7 @@ export interface UiCopy {
   signOut: string;
   freePlan: string;
   paidPlan: string;
+  unlimitedPlan: string;
   usedSummaries: string;
   usedQuestions: string;
   usedActions: string;
@@ -295,6 +296,7 @@ const EN: UiCopy = {
   signOut: 'Sign out',
   freePlan: 'Free plan',
   paidPlan: 'Paid plan',
+  unlimitedPlan: 'Unlimited plan',
   usedSummaries: '{used} of {limit} summaries used',
   usedQuestions: '{used} of {limit} questions used',
   usedActions: '{used} of {limit} AI actions used',
