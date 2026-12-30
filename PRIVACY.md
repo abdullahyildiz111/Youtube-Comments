@@ -1,7 +1,7 @@
 # Privacy
 
 The privacy policy is the page [backend/site/privacy.html](backend/site/privacy.html).
-The API serves it at `/privacy`, and the extension links to it.
+The API serves it at `/privacy`. The extension does not link to it.
 
 Before the extension collects more, sends data to another company or uses it
 differently:

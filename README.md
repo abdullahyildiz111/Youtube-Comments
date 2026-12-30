@@ -43,8 +43,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   Loading, sorting, searching and exporting comments stay in the browser. Pressing
   **Summarize all comments** sends the video's title and comments to our server and an AI
   service. The privacy policy and the store listing say so.
-- **Signing in** asks nothing extra either: the Google button works right away. The
-  account menu links to the terms and the privacy policy.
+- **Signing in** asks nothing extra either: the Google button works right away. The terms
+  and the privacy policy are on the website, and the extension does not link to them.
 - **Auto** loads the comments of each video for everyone who switches it on. They stay in
   the browser. With accounts on, only people who are signed in and have the paid plan get
   a summary after that, so without it Auto sends nothing to our server.
@@ -133,10 +133,12 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   in a row.
 - Visible comments on the page are still captured in the background and merged
   into the same list.
-- Turn on **Auto** at the top of the popup to load all comments of each new
+- Turn on **Auto** in the account menu of the popup to load all comments of each new
   video as it opens, ready to search. With the paid plan it also summarizes
   them: open the popup to read the paragraph. Without it, or with Auto off,
   a summary is only written when you click the button.
+- **Dark mode** is in the account menu too. Until someone uses it, the popup follows the
+  theme of the browser (`entrypoints/popup/theme.ts`).
 - Navigation between videos is handled without requiring a full page reload.
 
 ## Cloud AI summaries
@@ -381,9 +383,6 @@ checkout page from `backend/site/`. It stays off until `SELLER_NAME` and
 | `SUPPORT_EMAIL` | Shown on the website |
 | `PLAN_PRICE` | Only text, `$7.99` by default. Paddle decides what is charged |
 | `STORE_URL` | Address in the Chrome Web Store, once it is there |
-
-The extension opens `/privacy` and `/terms` at the address in
-`WXT_SUMMARY_API_URL`, so both have to be the same server.
 
 With `SITE_URL` set, pages opened at any other address of the server move there,
 and `/robots.txt` points search engines and AI assistants to `/sitemap.xml`. The API

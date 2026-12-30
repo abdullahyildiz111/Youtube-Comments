@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountMessage, AccountState, AccountStatus } from '@/lib/account';
 import { fill, useUiText, type UiCopy } from '@/lib/ui-text';
 import { AccountIcon } from './icons';
-import { LegalLinks } from './LegalLinks';
 import { GoogleSignIn } from './SignIn';
 
-interface AccountMenuProps {
-  account: Exclude<AccountState, { kind: 'off' }>;
+interface AccountPanelProps {
   busy: boolean;
   error: string | null;
   onAction: (action: AccountMessage['action']) => void;
+}
+
+interface AccountMenuProps extends AccountPanelProps {
+  /** Unknown until the server has answered. The switches do not wait for it. */
+  account: AccountState | undefined;
+  /** The switches below the account, which work without one. */
+  children: ReactNode;
 }
 
 // For a server that does not say yet what the paid plan has.
@@ -42,7 +47,7 @@ export function resetNote(status: AccountStatus, copy: UiCopy, language: string)
   });
 }
 
-function SignedOutPanel({ busy, error, onAction }: Omit<AccountMenuProps, 'account'>) {
+function SignedOutPanel({ busy, error, onAction }: AccountPanelProps) {
   const { copy } = useUiText();
   return (
     <>
@@ -68,7 +73,7 @@ function SignedInPanel({
   error,
   onAction,
   onSignOut,
-}: Omit<AccountMenuProps, 'account'> & { status: AccountStatus; onSignOut: () => void }) {
+}: AccountPanelProps & { status: AccountStatus; onSignOut: () => void }) {
   const { language, copy } = useUiText();
   const [deleting, setDeleting] = useState(false);
 
@@ -165,11 +170,35 @@ function SignedInPanel({
   );
 }
 
-export function AccountMenu({ account, busy, error, onAction }: AccountMenuProps) {
+export function AccountPopover({
+  account,
+  children,
+  onSignOut,
+  ...panel
+}: AccountMenuProps & { onSignOut?: () => void }) {
+  return (
+    <div className="popover account-menu">
+      {account?.kind === 'signed-in' && (
+        <SignedInPanel
+          {...panel}
+          status={account.status}
+          onSignOut={() => {
+            onSignOut?.();
+            panel.onAction('sign-out');
+          }}
+        />
+      )}
+      {account?.kind === 'signed-out' && <SignedOutPanel {...panel} />}
+      <div className="account-settings">{children}</div>
+    </div>
+  );
+}
+
+export function AccountMenu({ account, ...content }: AccountMenuProps) {
   const { copy } = useUiText();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const status = account.kind === 'signed-in' ? account.status : undefined;
+  const status = account?.kind === 'signed-in' ? account.status : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -204,23 +233,7 @@ export function AccountMenu({ account, busy, error, onAction }: AccountMenuProps
         )}
       </button>
       {open && (
-        <div className="popover account-menu">
-          {status ? (
-            <SignedInPanel
-              status={status}
-              busy={busy}
-              error={error}
-              onAction={onAction}
-              onSignOut={() => {
-                setOpen(false);
-                onAction('sign-out');
-              }}
-            />
-          ) : (
-            <SignedOutPanel busy={busy} error={error} onAction={onAction} />
-          )}
-          <LegalLinks copy={copy} />
-        </div>
+        <AccountPopover account={account} {...content} onSignOut={() => setOpen(false)} />
       )}
     </div>
   );

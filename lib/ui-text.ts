@@ -7,6 +7,7 @@ export interface UiCopy {
   autoLabel: string;
   autoTitle: string;
   autoLoadTitle: string;
+  darkMode: string;
   refresh: string;
   refreshTitle: string;
   openWindow: string;
@@ -150,14 +151,13 @@ export interface UiCopy {
   deletePaidWarning: string;
   cancel: string;
   cancelFailed: string;
-  privacyPolicy: string;
-  terms: string;
 }
 
 const EN: UiCopy = {
   autoLabel: 'Auto',
   autoTitle: 'Fetch and summarize comments when a video opens',
   autoLoadTitle: 'Load all comments when a video opens, so you can search them',
+  darkMode: 'Dark mode',
   refresh: 'Refresh',
   refreshTitle: 'Refresh captured comments',
   openWindow: 'Open in a window',
@@ -314,8 +314,6 @@ const EN: UiCopy = {
   cancel: 'Cancel',
   cancelFailed:
     'Your subscription could not be cancelled, so nothing was deleted. Please try again later.',
-  privacyPolicy: 'Privacy policy',
-  terms: 'Terms',
 };
 
 // The server can be older or newer than the extension, so its earlier wordings stay here.

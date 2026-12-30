@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import {
   commentExportFileName,
   commentsToCsv,
@@ -103,6 +103,8 @@ import {
   POPUP_RETARGET_MESSAGE,
   isDetachedPopup,
 } from './popup-size';
+import { ThemeToggle } from './ThemeToggle';
+import { applyTheme, readTheme, saveTheme, watchTheme } from './theme';
 import './App.css';
 
 const COMMENTS_PAGE_SIZE = MAX_SNAPSHOT_COMMENTS;
@@ -959,6 +961,9 @@ function App() {
   const [replyLanguage, setReplyLanguage] = useState(DEFAULT_REPLY_LANGUAGE);
   const [languageOpen, setLanguageOpen] = useState(false);
   const languageAnchorRef = useRef<HTMLDivElement>(null);
+  const [theme, setTheme] = useState(readTheme);
+  useEffect(() => watchTheme(setTheme), []);
+  useLayoutEffect(() => applyTheme(theme), [theme]);
   const replyLanguageRef = useRef(replyLanguage);
   replyLanguageRef.current = replyLanguage;
   const copy = useMemo(() => uiText(replyLanguage), [replyLanguage]);
@@ -1945,14 +1950,6 @@ function App() {
           <CommentIcon />
         </span>
         <h1>Comment Summary</h1>
-        <AutoToggle
-          checked={autoSwitchedOn}
-          summarizes={autoAllowed}
-          onChange={(next) => {
-            setAutoSwitchedOn(next);
-            void setAutoEnabled(next);
-          }}
-        />
         <div className="language-anchor" ref={languageAnchorRef}>
           <button
             type="button"
@@ -2015,14 +2012,28 @@ function App() {
         >
           <RefreshIcon />
         </button>
-        {account && account.kind !== 'off' && (
-          <AccountMenu
-            account={account}
-            busy={accountBusy}
-            error={accountError}
-            onAction={(action) => void runAccountAction(action)}
+        <AccountMenu
+          account={account}
+          busy={accountBusy}
+          error={accountError}
+          onAction={(action) => void runAccountAction(action)}
+        >
+          <AutoToggle
+            checked={autoSwitchedOn}
+            summarizes={autoAllowed}
+            onChange={(next) => {
+              setAutoSwitchedOn(next);
+              void setAutoEnabled(next);
+            }}
           />
-        )}
+          <ThemeToggle
+            theme={theme}
+            onChange={(next) => {
+              setTheme(next);
+              saveTheme(next);
+            }}
+          />
+        </AccountMenu>
       </header>
 
       <main>

@@ -113,6 +113,7 @@ export const UI_PACKS: Record<string, Pack> = {
       autoLabel: 'Otomatik',
       autoTitle: 'Video açılınca yorumları getir ve özetle',
       autoLoadTitle: 'Video açılınca tüm yorumları yükler, içlerinde arama yapabilirsiniz',
+      darkMode: 'Koyu mod',
       refreshTitle: 'Yakalanan yorumları yenile',
       openWindow: 'Pencerede aç',
       openWindowTitle: 'Yeniden boyutlanan pencerede aç',
