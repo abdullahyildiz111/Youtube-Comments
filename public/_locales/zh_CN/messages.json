@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "YouTube 评论 AI 总结、搜索与导出"
+    "message": "Comments AI：总结、搜索并导出 YouTube 评论"
   },
   "description": {
-    "message": "搜索 YouTube 视频下的所有评论和回复，用 AI 总结大家的看法，向评论提问，并导出为 CSV 或 PDF。"
+    "message": "搜索并排序 YouTube 视频的全部评论，获取 AI 总结，向评论提问，并导出为 CSV 或 PDF。"
   },
   "actionTitle": {
-    "message": "打开 Comment Summary & Search"
+    "message": "打开 Comments AI"
   }
 }

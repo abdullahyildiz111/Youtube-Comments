@@ -201,8 +201,11 @@ describe('texts of the website', () => {
       }
       // A few words are the same in some languages, such as "Contact". Sentences are not.
       const same = Object.keys(texts).filter((name) => texts[name] === english[name]);
-      assert.ok(same.every((name) => !english[name]!.includes(' ')), `${code}: ${same.join(', ')}`);
-      assert.ok(same.length <= 3, `${code}: ${same.join(', ')}`);
+      assert.ok(
+        same.every((name) => english[name] === 'Comments AI' || !english[name]!.includes(' ')),
+        `${code}: ${same.join(', ')}`,
+      );
+      assert.ok(same.length <= 4, `${code}: ${same.join(', ')}`);
     }
   });
 

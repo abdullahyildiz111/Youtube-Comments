@@ -2049,7 +2049,7 @@ function App() {
         <span className="brand-mark">
           <CommentIcon />
         </span>
-        <h1>Comment Summary</h1>
+        <h1>Comments AI</h1>
         <div className="language-anchor" ref={languageAnchorRef}>
           <button
             type="button"

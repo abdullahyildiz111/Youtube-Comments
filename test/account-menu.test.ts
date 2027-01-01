@@ -151,7 +151,7 @@ describe('the header', () => {
     vi.stubGlobal('localStorage', { getItem: () => null });
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const header = renderToStaticMarkup(createElement(App)).split('</header>')[0]!;
-    expect(header).toContain('<h1>Comment Summary</h1>');
+    expect(header).toContain('<h1>Comments AI</h1>');
     expect(header).toContain('aria-label="Account"');
     expect(switches(header)).toHaveLength(0);
   });

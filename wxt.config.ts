@@ -23,7 +23,7 @@ export default defineConfig({
   manifest: ({ browser, mode }) => ({
     // The store name and summary, in every language: public/_locales.
     name: '__MSG_name__',
-    short_name: 'Comment Summary & Search',
+    short_name: 'Comments AI',
     description: '__MSG_description__',
     default_locale: 'en',
     permissions: ['storage', 'identity'],

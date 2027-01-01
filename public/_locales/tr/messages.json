@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "YouTube Yorumları için Yapay Zeka Özeti, Arama ve Dışa Aktarma"
+    "message": "Comments AI: YouTube Yorumlarını Özetle, Ara ve Dışa Aktar"
   },
   "description": {
-    "message": "YouTube videosundaki tüm yorum ve yanıtlarda arama yapın, yapay zeka özeti alın, soru sorun, CSV veya PDF olarak indirin."
+    "message": "Bir YouTube videosundaki tüm yorumları arayın ve sıralayın, yapay zeka özeti alın, soru sorun, CSV veya PDF olarak dışa aktarın."
   },
   "actionTitle": {
-    "message": "Comment Summary & Search eklentisini aç"
+    "message": "Comments AI eklentisini aç"
   }
 }

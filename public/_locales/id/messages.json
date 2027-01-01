@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "Ringkasan AI, Pencarian & Ekspor Komentar YouTube"
+    "message": "Comments AI: Ringkas, Cari, dan Ekspor Komentar YouTube"
   },
   "description": {
-    "message": "Cari di semua komentar dan balasan video YouTube, dapatkan ringkasan AI, ajukan pertanyaan, dan ekspor ke CSV atau PDF."
+    "message": "Cari dan urutkan semua komentar di video YouTube, dapatkan ringkasan AI, ajukan pertanyaan, dan ekspor ke CSV atau PDF."
   },
   "actionTitle": {
-    "message": "Buka Comment Summary & Search"
+    "message": "Buka Comments AI"
   }
 }

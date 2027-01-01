@@ -12,9 +12,9 @@ const FOLDER = new URL('../site/', import.meta.url);
 const PAGES = {
   '/': {
     file: 'home.html',
-    title: 'AI Summary, Search & Export for YouTube Comments',
+    title: 'Comments AI',
     description:
-      'Search every comment and reply on a YouTube video, get an AI summary of what people say, ask questions, and export to CSV or PDF.',
+      'Search and sort all comments on a YouTube video, get AI summaries, ask questions, and export to CSV or PDF.',
   },
   '/pricing': {
     file: 'pricing.html',
@@ -248,7 +248,7 @@ export function addSite(app: Hono, config: AppConfig): Site | null {
     const write = writers.get(language.code)!;
     const title = write(PAGES[path].title);
     return write(layout, {
-      title: path === '/' ? title : `${title} · Comment Summary & Search`,
+      title: path === '/' ? title : `${title} · Comments AI`,
       description: write(PAGES[path].description),
       address: config.siteUrl + path,
     });
