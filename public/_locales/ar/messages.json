@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "ابحث في كل تعليقات وردود فيديو YouTube، واحصل على ملخص بالذكاء الاصطناعي، واطرح أسئلة، وصدّر إلى CSV أو PDF."
+  },
+  "actionTitle": {
+    "message": "فتح Comment Summary & Search"
   }
 }

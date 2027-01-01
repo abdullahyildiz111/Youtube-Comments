@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "搜索 YouTube 视频下的所有评论和回复，用 AI 总结大家的看法，向评论提问，并导出为 CSV 或 PDF。"
+  },
+  "actionTitle": {
+    "message": "打开 Comment Summary & Search"
   }
 }

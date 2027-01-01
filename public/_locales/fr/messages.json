@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Cherchez dans les commentaires et réponses d’une vidéo YouTube, résumez-les avec l’IA, posez des questions, exportez en CSV/PDF."
+  },
+  "actionTitle": {
+    "message": "Ouvrir Comment Summary & Search"
   }
 }

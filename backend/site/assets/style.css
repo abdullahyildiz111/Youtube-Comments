@@ -49,6 +49,16 @@ h1, h2, h3 { font-weight: 500; line-height: 1.12; letter-spacing: -0.025em; text
 h2 { font-size: clamp(1.75rem, 3.2vw, 2.5rem); margin: 0; }
 svg { fill: currentColor; }
 .note { font-size: 0.88rem; color: var(--soft); }
+
+/* Roboto here has no letters for these, and words in two fonts look broken. */
+:root:is(:lang(ar), :lang(hi), :lang(ja), :lang(ko), :lang(ru), :lang(vi), :lang(zh)) { font-family: system-ui, Arial, sans-serif; }
+:root:is(:lang(ar), :lang(hi), :lang(ja), :lang(ko), :lang(ru), :lang(vi), :lang(zh)) :is(h1, h2, h3) { font-weight: 600; }
+/* Joined letters, marks above and below, and square characters need their room. */
+:root:is(:lang(ar), :lang(hi), :lang(ja), :lang(ko), :lang(vi), :lang(zh)) :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.35; }
+:root:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; }
+:root:lang(ja) :is(h1, h2, .lead) { word-break: auto-phrase; }
+/* Pictures of things in English. */
+.window, .sheet { direction: ltr; }
 .sprite { position: absolute; width: 0; height: 0; }
 
 .site-header, .site-footer, .features, .pricing, .questions, .legal {
@@ -71,7 +81,7 @@ svg { fill: currentColor; }
 
 /* A video page with the extension open on it. Sizes and colours follow YouTube. */
 .scene { position: relative; width: min(1160px, 100% - 3rem); margin: 0 auto; }
-.window { height: 880px; overflow: hidden; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--paper); -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); }
+.window { height: 880px; font-family: Roboto, Arial, sans-serif; overflow: hidden; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--paper); -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); }
 .toolbar { display: flex; align-items: center; gap: 0.9rem; height: 52px; padding: 0 1.4rem 0 1rem; border-bottom: 1px solid var(--line); background: var(--shade); }
 .address { flex: 1; padding: 0.4rem 1rem; border-radius: 99px; background: var(--chip); color: var(--soft); font-size: 13px; line-height: 1.4; }
 .popup { position: absolute; top: 60px; right: 14px; width: 404px; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px rgb(0 0 0 / 8%), 0 12px 48px rgb(0 0 0 / 30%); }
@@ -145,6 +155,8 @@ svg { fill: currentColor; }
 @media (prefers-color-scheme: dark) { .plans .is-paid { background: #f1f1f1; color: #0f0f0f; } }
 .plans h3 { margin: 0; font-size: 1rem; letter-spacing: 0; }
 .price { margin: 0.6rem 0 0.8rem; font-size: 2.3rem; font-weight: 500; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+/* "Let’s talk" is longer in most other languages. */
+.is-enterprise .price:not(:lang(en)) { font-size: 1.35rem; letter-spacing: -0.02em; line-height: 2.3rem; white-space: normal; }
 .price span { font-size: 0.95rem; font-weight: 400; letter-spacing: 0; opacity: 0.7; }
 .plans .videos { margin: 0 0 1.3rem; font-weight: 500; }
 .plans ul { flex: 1; list-style: none; margin: 0; padding: 0; }
@@ -165,7 +177,7 @@ button.button { border: 0; font: inherit; font-weight: 500; cursor: pointer; }
 .questions summary::-webkit-details-marker { display: none; }
 .questions summary::after { content: '+'; font-size: 1.5rem; font-weight: 300; line-height: 1.1; color: var(--soft); }
 .questions details[open] summary::after { content: '–'; }
-.questions details p { margin: 0 2.5rem 1.4rem 0; color: var(--soft); }
+.questions details p { margin: 0 0 1.4rem; margin-inline-end: 2.5rem; color: var(--soft); }
 
 .legal { max-width: 46rem; padding: 3rem 0 6rem; }
 .legal h1 { font-size: 2.6rem; margin: 0 0 0.6rem; letter-spacing: -0.035em; }
@@ -173,12 +185,14 @@ button.button { border: 0; font: inherit; font-weight: 500; cursor: pointer; }
 .legal li { margin: 0.4rem 0; }
 .table { overflow-x: auto; margin: 1rem 0; }
 .table table { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: 0.9rem; line-height: 1.45; }
-.table th, .table td { padding: 0.7rem 0.9rem 0.7rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.table th, .table td { padding: 0.7rem 0; padding-inline-end: 0.9rem; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
 .table th { font-weight: 500; }
 .checkout { min-height: 50vh; }
 
 .site-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem 2rem; padding: 1.75rem 0 2.5rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--soft); }
-.site-footer nav { display: flex; gap: 1.5rem; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+.site-footer .languages { flex-basis: 100%; gap: 0.4rem 1.1rem; margin-top: 0.75rem; }
+.languages a[aria-current] { color: var(--ink); font-weight: 500; }
 .site-footer a { color: var(--soft); text-decoration: none; }
 .site-footer a:hover { color: var(--ink); }
 .site-footer p { margin: 0; }
@@ -207,7 +221,11 @@ button.button { border: 0; font: inherit; font-weight: 500; cursor: pointer; }
   .questions { padding-bottom: 5rem; }
 }
 @media (max-width: 480px) {
-  .site-header nav a[href='/#questions'] { display: none; }
+  .site-header nav a[href$='#questions'] { display: none; }
+  .site-header nav { gap: 1rem; }
   .button { padding-inline: 1.25rem; font-size: 0.95rem; }
   .hero .note { text-wrap: balance; }
+  .hero h1 { font-size: clamp(2.3rem, 11.7vw, 2.7rem); }
+  /* One German word can be wider than a phone. */
+  .legal h1 { font-size: 2.2rem; hyphens: auto; hyphenate-limit-chars: 16; overflow-wrap: break-word; }
 }

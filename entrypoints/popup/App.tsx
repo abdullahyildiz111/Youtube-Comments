@@ -47,7 +47,7 @@ import {
   type AccountState,
 } from '@/lib/account';
 import { acceptTerms, CONSENT_KEY, hasAcceptedTerms } from '@/lib/consent';
-import { languageLabel, REPLY_LANGUAGES } from '@/lib/languages';
+import { REPLY_LANGUAGES } from '@/lib/languages';
 import {
   AUTO_SUMMARIZE_KEY,
   isAutoOn,
@@ -74,6 +74,7 @@ import {
 } from '@/lib/chat-cache';
 import { answeredTurns } from '@/lib/chat-history';
 import {
+  authorName,
   fill,
   languageName,
   localizeMessage,
@@ -83,6 +84,7 @@ import {
   uiText,
   type UiCopy,
 } from '@/lib/ui-text';
+import { getUiLanguage } from '@/lib/ui-language';
 import { AccountMenu, resetNote, videoCount } from './AccountMenu';
 import { AutoToggle } from './AutoToggle';
 import { ChatPanel } from './ChatPanel';
@@ -348,6 +350,13 @@ function highlightMatch(text: string, query: string) {
   return parts;
 }
 
+/** How a language is called in the menu, such as "Almanca" for German in Turkish. */
+function replyLanguageLabel(code: string, english: string, uiLanguage: string): string {
+  const name = languageName(code, uiLanguage);
+  const label = name === code ? english : name;
+  return label.charAt(0).toLocaleUpperCase(uiLanguage) + label.slice(1);
+}
+
 function CommentCard({
   comment,
   query = '',
@@ -356,6 +365,7 @@ function CommentCard({
   query?: string;
 }) {
   const { copy } = useUiText();
+  const author = authorName(comment.author, copy);
   return (
     <article
       className={`comment-card${comment.isReply ? ' is-reply' : ''}`}
@@ -364,7 +374,7 @@ function CommentCard({
         {comment.avatarUrl ? (
           <img src={comment.avatarUrl} alt="" />
         ) : (
-          comment.author.slice(0, 1).toUpperCase()
+          author.slice(0, 1).toUpperCase()
         )}
       </div>
       <div className="comment-body">
@@ -376,7 +386,7 @@ function CommentCard({
         )}
         <div className="comment-meta">
           <strong dir="auto" className={comment.isChannelOwner ? 'is-owner' : undefined}>
-            {highlightMatch(comment.author, query)}
+            {highlightMatch(author, query)}
           </strong>
           {comment.isVerified && (
             <span className="verified" title={copy.verified}>
@@ -1018,7 +1028,17 @@ function App() {
   useLayoutEffect(() => applyTheme(theme), [theme]);
   const replyLanguageRef = useRef(replyLanguage);
   replyLanguageRef.current = replyLanguage;
-  const copy = useMemo(() => uiText(replyLanguage), [replyLanguage]);
+  // The interface is in the language of the browser, whatever summaries are written in.
+  const [uiLanguage] = useState(getUiLanguage);
+  const copy = useMemo(() => uiText(uiLanguage), [uiLanguage]);
+  const replyLanguages = useMemo(
+    () =>
+      REPLY_LANGUAGES.map(({ code, label }) => ({ code, label: replyLanguageLabel(code, label, uiLanguage) }))
+        .sort((first, second) => first.label.localeCompare(second.label, uiLanguage)),
+    [uiLanguage],
+  );
+  const replyLanguageName =
+    replyLanguages.find(({ code }) => code === replyLanguage)?.label ?? replyLanguage;
   const activeVideoId =
     state.kind === 'ready' ? state.snapshot.videoId : null;
   const activeVideoIdRef = useRef(activeVideoId);
@@ -1282,7 +1302,7 @@ function App() {
         setSummaryState({
           kind: 'working',
           message: fill(copy.sendingComments, {
-            count: listedCount(snapshot).toLocaleString(replyLanguage),
+            count: listedCount(snapshot).toLocaleString(uiLanguage),
           }),
           phase: 'sending',
           previous:
@@ -1302,7 +1322,7 @@ function App() {
 
     if (snapshot.autoPhase === 'fetching') {
       const count = snapshot.loadAllCount ?? capturedCount(snapshot);
-      const message = fill(copy.loadingCount, { count: count.toLocaleString(replyLanguage) });
+      const message = fill(copy.loadingCount, { count: count.toLocaleString(uiLanguage) });
       if (
         summaryState.kind !== 'working' ||
         summaryState.message !== message ||
@@ -1315,7 +1335,7 @@ function App() {
 
     if (snapshot.autoPhase === 'summarizing') {
       const message = fill(copy.sendingComments, {
-        count: listedCount(snapshot).toLocaleString(replyLanguage),
+        count: listedCount(snapshot).toLocaleString(uiLanguage),
       });
       if (
         summaryState.kind !== 'working' ||
@@ -1329,7 +1349,7 @@ function App() {
 
     if (summaryState.kind === 'working' && snapshot.status === 'loading-all') {
       const count = snapshot.loadAllCount ?? capturedCount(snapshot);
-      const message = fill(copy.loadingCount, { count: count.toLocaleString(replyLanguage) });
+      const message = fill(copy.loadingCount, { count: count.toLocaleString(uiLanguage) });
       if (summaryState.message !== message || summaryState.phase !== 'loading-all') {
         setSummaryState({
           kind: 'working',
@@ -1470,7 +1490,7 @@ function App() {
     const requestedLanguage = replyLanguageRef.current;
     setSummaryState({
       kind: 'working',
-      message: fill(copy.sendingComments, { count: count.toLocaleString(requestedLanguage) }),
+      message: fill(copy.sendingComments, { count: count.toLocaleString(uiLanguage) }),
       phase: 'sending',
       previous,
     });
@@ -1573,7 +1593,7 @@ function App() {
           if (capturedCount(latest) > 0) {
             setSummaryState({
               kind: 'error',
-              message: `${localizeMessage(response.error ?? copy.couldNotLoadThread, copy)} ${fill(copy.canStillSummarize, { count: listedCount(latest) })}`,
+              message: `${localizeMessage(response.error ?? copy.couldNotLoadThread, copy)} ${fill(copy.canStillSummarize, { count: listedCount(latest).toLocaleString(uiLanguage) })}`,
             });
             return;
           }
@@ -1649,10 +1669,10 @@ function App() {
       const filename = commentExportFileName(snapshot.videoTitle, kind);
       const blob =
         kind === 'csv'
-          ? new Blob([commentsToCsv(rows, meta)], {
+          ? new Blob([commentsToCsv(rows, meta, copy)], {
               type: 'text/csv;charset=utf-8',
             })
-          : await commentsToPdf(rows, meta);
+          : await commentsToPdf(rows, meta, copy, uiLanguage);
       downloadBlob(blob, filename);
     } catch {
       setThreadError(copy.couldNotExport);
@@ -1965,7 +1985,7 @@ function App() {
       ? ''
       : summaryProgress === undefined
         ? summaryState.message
-        : readingLabel(summaryProgress, copy, replyLanguage);
+        : readingLabel(summaryProgress, copy, uiLanguage);
   const questionProgress = runProgress(questionRun);
   const commentsDisabled =
     state.kind === 'ready' && state.snapshot.status === 'no-comments';
@@ -1991,12 +2011,15 @@ function App() {
     account?.kind === 'signed-in'
       ? account.status.videoLimit === null
         ? undefined
-        : videoCount(account.status, copy, replyLanguage)
+        : videoCount(account.status, copy, uiLanguage)
       : !signedOut
         ? undefined
         : mustSignIn
           ? copy.guestUsedUp
-          : fill(copy.guestLeft, { left: guestLeft, limit: GUEST_SUMMARIES });
+          : fill(copy.guestLeft, {
+              left: guestLeft.toLocaleString(uiLanguage),
+              limit: GUEST_SUMMARIES.toLocaleString(uiLanguage),
+            });
   const renderEmptyState = (
     title: string,
     description: string,
@@ -2017,8 +2040,8 @@ function App() {
   );
 
   return (
-    <UiTextProvider language={replyLanguage}>
-    <div className="app-shell" lang={replyLanguage} dir={textDirection(replyLanguage)}>
+    <UiTextProvider language={uiLanguage}>
+    <div className="app-shell" lang={uiLanguage} dir={textDirection(uiLanguage)}>
       {state.kind === 'ready' && state.snapshot.videoId && (
         <AmbientGlow videoId={state.snapshot.videoId} />
       )}
@@ -2031,10 +2054,10 @@ function App() {
           <button
             type="button"
             className="icon-button"
-            aria-label={`${copy.languageMenu}, ${languageLabel(replyLanguage)}`}
+            aria-label={`${copy.languageMenu}, ${replyLanguageName}`}
             aria-expanded={languageOpen}
             aria-haspopup="listbox"
-            title={languageLabel(replyLanguage)}
+            title={`${copy.languageMenu}: ${replyLanguageName}`}
             onClick={() => setLanguageOpen((open) => !open)}
           >
             <EarthIcon />
@@ -2042,13 +2065,7 @@ function App() {
           {languageOpen && (
             <div className="popover language-menu">
             <ul role="listbox" aria-label={copy.languageMenu}>
-              {[...REPLY_LANGUAGES]
-                .sort((first, second) =>
-                  first.label.localeCompare(second.label, 'en', {
-                    sensitivity: 'base',
-                  }),
-                )
-                .map((language) => (
+              {replyLanguages.map((language) => (
                 <li key={language.code}>
                   <button
                     type="button"
@@ -2147,7 +2164,7 @@ function App() {
                     <>
                       <p>
                         <strong>{copy.guestUsedUp}</strong>{' '}
-                        {fill(copy.signInForVideos, { limit: FREE_VIDEOS })}
+                        {fill(copy.signInForVideos, { limit: FREE_VIDEOS.toLocaleString(uiLanguage) })}
                       </p>
                       <GoogleSignIn {...signIn} />
                     </>
@@ -2159,7 +2176,7 @@ function App() {
                       <>
                         <p>
                           <strong>{copy.allVideosUsed}</strong>{' '}
-                          {resetNote(account.status, copy, replyLanguage)}
+                          {resetNote(account.status, copy, uiLanguage)}
                         </p>
                         {canUpgrade(account) && (
                           <button
@@ -2248,17 +2265,17 @@ function App() {
 
                   {shownSummary && (
                     <div className={`summary-result${summaryUpdating ? ' is-updating' : ''}`}>
-                      <p className="summary-text" dir="auto">
+                      <p className="summary-text" dir="auto" lang={shownSummary.language}>
                         {shownSummary.text}
                       </p>
                       <div className="summary-meta">
                         <p className="note">
                           {summaryUpdating
                             ? workingMessage
-                            : summaryBasis(shownSummary, copy, replyLanguage)}
+                            : summaryBasis(shownSummary, copy, uiLanguage)}
                           {!summaryUpdating &&
                             shownSummary.language &&
-                            ` • ${languageName(shownSummary.language, replyLanguage)}`}
+                            ` • ${languageName(shownSummary.language, uiLanguage)}`}
                           {!summaryUpdating &&
                             state.snapshot.fetchedAll &&
                             capturedCount(state.snapshot) > loadedCommentsAt(shownSummary) &&
@@ -2266,7 +2283,7 @@ function App() {
                           {!summaryUpdating &&
                             state.snapshot.truncated &&
                             ` • ${fill(copy.cappedAt, {
-                              count: capturedCount(state.snapshot).toLocaleString(replyLanguage),
+                              count: capturedCount(state.snapshot).toLocaleString(uiLanguage),
                             })}`}
                         </p>
                         <button
@@ -2312,7 +2329,7 @@ function App() {
                             status:
                               questionProgress === undefined
                                 ? copy.readingComments
-                                : readingLabel(questionProgress, copy, replyLanguage),
+                                : readingLabel(questionProgress, copy, uiLanguage),
                           }
                     }
                     draft={chatDraft}

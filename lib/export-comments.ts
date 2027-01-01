@@ -3,6 +3,7 @@ import {
   type CommentThread,
   type YouTubeComment,
 } from '@/lib/comments';
+import { authorName, fill, textDirection, type UiCopy } from '@/lib/ui-text';
 
 export interface CommentExportRow {
   depth: number;
@@ -71,12 +72,10 @@ export function commentExportFileName(
   return `${cleaned || 'youtube-comments'}.${extension}`;
 }
 
-function scopeLabel(meta: CommentExportMeta): string {
-  if (meta.truncated) {
-    return 'Stopped early';
-  }
-  if (meta.fetchedAll) return 'All loaded comments';
-  return 'Comments captured so far';
+function scopeLabel(meta: CommentExportMeta, copy: UiCopy): string {
+  if (meta.truncated) return copy.exportStoppedEarly;
+  if (meta.fetchedAll) return copy.exportAllLoaded;
+  return copy.exportSoFar;
 }
 
 function csvCell(value: string): string {
@@ -91,24 +90,25 @@ function csvCell(value: string): string {
 export function commentsToCsv(
   rows: CommentExportRow[],
   meta: CommentExportMeta,
+  copy: UiCopy,
 ): string {
-  const spam = meta.spamHidden ? 'Extras hidden' : 'Extras shown';
+  const spam = meta.spamHidden ? copy.exportSpamHidden : copy.exportSpamShown;
   const header = [
-    'Video title',
-    'Video URL',
-    'Channel',
-    'Sort',
-    'Spam filter',
-    'Depth',
-    'Author',
-    'In reply to',
-    'Published',
-    'Likes',
-    'Replies',
-    'Pinned',
-    'Creator heart',
-    'Text',
-    'Comment URL',
+    copy.exportVideoTitle,
+    copy.exportVideoUrl,
+    copy.exportChannel,
+    copy.exportSort,
+    copy.exportSpamFilter,
+    copy.exportDepth,
+    copy.exportAuthor,
+    copy.exportInReplyTo,
+    copy.exportPublished,
+    copy.exportLikes,
+    copy.exportReplies,
+    copy.pinned,
+    copy.exportCreatorHeart,
+    copy.exportText,
+    copy.exportCommentUrl,
   ];
 
   const lines = [header.map(csvCell).join(',')];
@@ -122,13 +122,13 @@ export function commentsToCsv(
         meta.sortLabel,
         spam,
         String(row.depth),
-        comment.author,
-        row.replyToAuthor,
+        authorName(comment.author, copy),
+        row.replyToAuthor && authorName(row.replyToAuthor, copy),
         comment.publishedAt,
         comment.likeCount ?? '0',
         row.depth === 0 ? (comment.replyCount ?? '') : '',
-        comment.isPinned ? 'Yes' : '',
-        comment.isCreatorHearted ? 'Yes' : '',
+        comment.isPinned ? copy.exportYes : '',
+        comment.isCreatorHearted ? copy.exportYes : '',
         comment.text,
         comment.permalink ?? '',
       ]
@@ -358,9 +358,14 @@ export function buildJpegPdf(
 export async function commentsToPdf(
   rows: CommentExportRow[],
   meta: CommentExportMeta,
+  copy: UiCopy,
+  language: string,
 ): Promise<Blob> {
   const images: Uint8Array[] = [];
-  const runningTitle = meta.videoTitle || 'YouTube comments';
+  const runningTitle = meta.videoTitle || copy.youtubeComments;
+  const labelDirection = textDirection(language);
+  // Keeps a name like "@ada" or an English date in order between words that read the other way.
+  const isolate = (text: string) => (labelDirection === 'rtl' ? `\u2068${text}\u2069` : text);
   let page = createPdfPage('');
   let pageNumber = 1;
   // A vertical rail stays open while more siblings at that depth are still
@@ -409,10 +414,14 @@ export async function commentsToPdf(
     font: string,
     color: string,
     lineHeight: number,
+    direction: 'ltr' | 'rtl' = 'ltr',
   ) => {
     for (const line of lines) {
       await ensure(lineHeight);
       page.ctx.font = font;
+      // Only orders the words, the lines still start on the left.
+      page.ctx.direction = direction;
+      page.ctx.textAlign = 'left';
       page.ctx.fillStyle = color;
       page.ctx.fillText(line, x, page.y);
       page.y += lineHeight;
@@ -431,12 +440,13 @@ export async function commentsToPdf(
   const details = [
     meta.channelName,
     meta.sortLabel,
-    meta.spamHidden ? 'Extras hidden' : 'Extras shown',
-    scopeLabel(meta),
-    `${rows.length.toLocaleString()} comments`,
-    meta.exportedAt.toLocaleString(),
+    meta.spamHidden ? copy.exportSpamHidden : copy.exportSpamShown,
+    scopeLabel(meta, copy),
+    fill(copy.exportCount, { count: rows.length.toLocaleString(language) }),
+    meta.exportedAt.toLocaleString(language),
   ]
     .filter(Boolean)
+    .map(isolate)
     .join('   ·   ');
   page.ctx.font = `12px ${FONT}`;
   await drawLines(
@@ -445,6 +455,7 @@ export async function commentsToPdf(
     `12px ${FONT}`,
     '#6b6b73',
     16,
+    labelDirection,
   );
 
   if (meta.pageUrl) {
@@ -530,7 +541,7 @@ export async function commentsToPdf(
     const authorFont = `700 13px ${FONT}`;
     page.ctx.font = authorFont;
     await drawLines(
-      wrapText(page.ctx, comment.author || 'Unknown author', width).slice(0, 2),
+      wrapText(page.ctx, authorName(comment.author, copy), width).slice(0, 2),
       indent,
       authorFont,
       '#17171a',
@@ -539,22 +550,25 @@ export async function commentsToPdf(
 
     const metaBits = [
       comment.publishedAt,
-      `${comment.likeCount ?? '0'} likes`,
+      fill(copy.exportLikeCount, { count: comment.likeCount ?? '0' }),
       row.depth === 0 && comment.replyCount && comment.replyCount !== '0'
-        ? `${comment.replyCount} replies`
+        ? comment.replyCount === '1'
+          ? copy.oneReply
+          : fill(copy.manyReplies, { count: comment.replyCount })
         : '',
-      comment.isPinned ? 'Pinned' : '',
-      comment.isCreatorHearted ? 'Creator heart' : '',
+      comment.isPinned ? copy.pinned : '',
+      comment.isCreatorHearted ? copy.exportCreatorHeart : '',
     ].filter(Boolean);
     if (metaBits.length > 0) {
       const metaFont = `11px ${FONT}`;
       page.ctx.font = metaFont;
       await drawLines(
-        wrapText(page.ctx, metaBits.join('   ·   '), width),
+        wrapText(page.ctx, metaBits.map(isolate).join('   ·   '), width),
         indent,
         metaFont,
         '#8a8a93',
         15,
+        labelDirection,
       );
     }
 
@@ -562,11 +576,12 @@ export async function commentsToPdf(
       const replyFont = `11px ${FONT}`;
       page.ctx.font = replyFont;
       await drawLines(
-        wrapText(page.ctx, `Reply to ${row.replyToAuthor}`, width).slice(0, 2),
+        wrapText(page.ctx, fill(copy.exportReplyTo, { author: isolate(authorName(row.replyToAuthor, copy)) }), width).slice(0, 2),
         indent,
         replyFont,
         '#d92121',
         15,
+        labelDirection,
       );
     }
 

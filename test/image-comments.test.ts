@@ -4,6 +4,7 @@ import { toModelComments } from '@/lib/cloud-summarizer';
 import { CommentStore } from '@/lib/comment-store';
 import type { CommentNode, CommentPatch, CommentSortOrder, YouTubeComment } from '@/lib/comments';
 import { commentsToCsv, rowsForExport } from '@/lib/export-comments';
+import { uiText } from '@/lib/ui-text';
 import { fetchAllVideoComments } from '@/lib/innertube-comments';
 
 // Cut down from https://www.youtube.com/watch?v=CB_v935laSk: the thread of
@@ -203,7 +204,7 @@ describe('comments that are only an image', () => {
       fetchedAll: true,
       truncated: false,
       exportedAt: new Date(),
-    });
+    }, uiText('en'));
     for (const id of [GIF, GIF_THREAD]) expect(csv).toMatch(new RegExp(`,\\[GIF\\],\\S+lc=${id}\\r\\n`));
   });
 });

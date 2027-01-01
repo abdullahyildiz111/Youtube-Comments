@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "YouTube動画のすべてのコメントと返信を検索し、AIで要約。コメントに質問したり、CSVやPDFに書き出したりできます。"
+  },
+  "actionTitle": {
+    "message": "Comment Summary & Search を開く"
   }
 }

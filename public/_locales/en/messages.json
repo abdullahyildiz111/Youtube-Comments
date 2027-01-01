@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Search every comment and reply on a YouTube video, get an AI summary of what people say, ask questions, and export to CSV or PDF."
+  },
+  "actionTitle": {
+    "message": "Open Comment Summary & Search"
   }
 }

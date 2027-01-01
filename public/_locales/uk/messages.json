@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Пошук у всіх коментарях і відповідях до відео YouTube, ШІ-підсумок думок, запитання до коментарів, експорт у CSV та PDF."
+  },
+  "actionTitle": {
+    "message": "Відкрити Comment Summary & Search"
   }
 }

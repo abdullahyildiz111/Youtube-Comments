@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "חפשו בכל התגובות והתשובות לסרטון YouTube, קבלו סיכום AI, שאלו שאלות וייצאו ל-CSV או PDF."
+  },
+  "actionTitle": {
+    "message": "פתיחת Comment Summary & Search"
   }
 }

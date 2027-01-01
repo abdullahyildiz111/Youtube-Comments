@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { markOpened } from '@/lib/consent';
+import { getUiLanguage } from '@/lib/ui-language';
 import App from './App.tsx';
 import {
   applyActionPopupSize,
@@ -12,6 +13,8 @@ import {
   savePopupSize,
 } from './popup-size';
 import './style.css';
+
+document.documentElement.lang = getUiLanguage();
 
 if (!isDetachedPopup()) {
   applyActionPopupSize(readActionPopupSize());

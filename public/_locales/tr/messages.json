@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "YouTube videosundaki tüm yorum ve yanıtlarda arama yapın, yapay zeka özeti alın, soru sorun, CSV veya PDF olarak indirin."
+  },
+  "actionTitle": {
+    "message": "Comment Summary & Search eklentisini aç"
   }
 }

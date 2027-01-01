@@ -2,10 +2,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { isRunning, subscribedPlan, type Accounts, type User } from './accounts.js';
+import { CHECKOUT } from './checkout-texts.js';
 import { plansForSale, type AppConfig } from './config.js';
 import { PLANS, isSoldPlan, type PlanId, type SoldPlan } from './plans.js';
 import { PolarError, isUpgrade, type Polar } from './polar.js';
-import { escapeHtml, planCards, type Site } from './site.js';
+import { escapeHtml, planCards, type Site, type Values, type Write } from './site.js';
 
 const LINK_LASTS_MS = 60 * 60_000;
 
@@ -51,6 +52,9 @@ interface CheckoutOptions {
   allow: (context: Context) => boolean;
 }
 
+/** What is between the header and the footer, in the language it is asked for. */
+type Body = (write: Write) => string;
+
 /** Somebody who came with a ticket, and what they have now. */
 interface Visitor {
   ticket: string;
@@ -70,12 +74,10 @@ export function addCheckout(
   { config, accounts, polar, links, allow }: CheckoutOptions,
 ): void {
   const forSale = plansForSale(config);
-  const price = (plan: PlanId) =>
-    plan === 'legacy' ? config.planPrice : `$${PLANS[plan].price}`;
 
-  const show = (context: Context, body: string, status: 200 | 400 | 402 | 409 | 429 | 502 = 200) =>
+  const show = (context: Context, body: Body, status: 200 | 400 | 402 | 409 | 429 | 502 = 200) =>
     site.show(context, '/checkout', {
-      body,
+      body: body(site.writer(context)),
       status,
       headers: {
         // The address has the ticket in it.
@@ -86,8 +88,13 @@ export function addCheckout(
       formAction: "'self' https://polar.sh https://*.polar.sh",
     });
 
-  const message = (title: string, ...paragraphs: string[]) =>
-    `<section class="legal checkout"><h1>${title}</h1>${paragraphs.map((text) => `<p>${text}</p>`).join('')}</section>`;
+  const message =
+    (title: string, text: string | string[], values: Values = {}): Body =>
+    (write) =>
+      `<section class="legal checkout"><h1>${write(title, values)}</h1>${[text]
+        .flat()
+        .map((paragraph) => `<p>${write(paragraph, values)}</p>`)
+        .join('')}</section>`;
 
   const form = (action: string, visitor: Visitor, label: string, fields: Record<string, string>) => {
     const inputs = Object.entries({ ticket: visitor.ticket, ...fields }).map(
@@ -95,66 +102,65 @@ export function addCheckout(
     );
     return `<form method="post" action="${action}">${inputs.join('')}<button class="button" type="submit">${label}</button></form>`;
   };
-  const manageButton = (visitor: Visitor) =>
-    form('/checkout/manage', visitor, 'Manage subscription', {});
+  const manageButton = (write: Write, visitor: Visitor) =>
+    form('/checkout/manage', visitor, write(CHECKOUT.manage), {});
 
-  function signInFirst(plan?: SoldPlan): string {
-    const wanted = plan ? `the ${PLANS[plan].name} plan` : 'a plan';
-    return message(
-      'Choose your plan in the extension',
-      `A plan belongs to your account in the extension, so that is where you get ${wanted}:`,
-      '1. Open the extension on a YouTube video, and click the account button.<br />2. Sign in with Google.<br />3. Click “Upgrade”. This page then opens again, for your account.',
-      '<a href="/pricing">Compare the plans</a>',
-    );
-  }
-
-  const expired = () =>
+  const signInFirst = (plan?: SoldPlan) =>
     message(
-      'This link has expired',
-      'Open the extension, click the account button, then “Upgrade” or “Change plan” to get a new one.',
+      CHECKOUT.signInTitle,
+      [
+        plan ? CHECKOUT.signInForPlan : CHECKOUT.signInForAnyPlan,
+        CHECKOUT.signInSteps,
+        CHECKOUT.comparePlans,
+      ],
+      plan && { plan: PLANS[plan].name },
     );
 
-  function choose(visitor: Visitor): string {
-    const { current, subscriptionId, user, ticket } = visitor;
-    const cards = planCards((plan) => {
-      if (plan === 'free') return subscriptionId ? '' : '<p class="current">Your plan</p>';
-      if (plan === current || (plan === 'pro' && current === 'legacy')) {
-        return '<p class="current">Your plan</p>';
-      }
-      if (!forSale.includes(plan)) return '<p class="current">Not available yet</p>';
-      const { name } = PLANS[plan];
-      if (!subscriptionId) return form('/checkout', visitor, `Choose ${name}`, { plan });
-      const query = new URLSearchParams({ ticket, plan });
-      return `<a class="button" href="/checkout?${escapeHtml(String(query))}">Change to ${name}</a>`;
-    });
-    const earlier =
-      current === 'legacy'
-        ? `<p class="lead">You have our earlier plan for ${escapeHtml(config.planPrice)} a month, with everything in Pro. You can keep it.</p>`
-        : '';
-    return `<section class="pricing checkout">
-      <h1>${subscriptionId ? 'Change your plan' : 'Choose your plan'}</h1>
-      <p class="lead">For ${escapeHtml(user.email)}</p>${earlier}
-      ${cards}
-      ${subscriptionId ? `<div class="manage"><p>Cancel, change your card or see your invoices:</p>${manageButton(visitor)}</div>` : ''}
-      <p class="note">Plans renew every month until you cancel, which you can do at any time. Polar, our reseller, handles the payment, and sales tax may be added or included. See the <a href="/terms">terms</a> and the <a href="/refunds">refund policy</a>.</p>
-    </section>`;
-  }
+  const expired = message(CHECKOUT.expiredTitle, CHECKOUT.expired);
 
-  function confirm(visitor: Visitor, plan: SoldPlan): string {
-    const { current, user, ticket } = visitor;
-    const { name } = PLANS[plan];
-    const from = PLANS[current].name;
-    const effect = isUpgrade(current, plan)
-      ? `${name} starts right away. Your card is charged now for the difference between the two plans until your next renewal. After that you pay ${price(plan)} a month, plus sales tax if it applies.`
-      : `You keep ${from} until the end of the month you paid for. Then ${name} starts, for ${price(plan)} a month, plus sales tax if it applies. Nothing is charged now.`;
-    return `<section class="legal checkout">
-      <h1>Change from ${from} to ${name}?</h1>
-      <p>${effect}</p>
-      <p>For ${escapeHtml(user.email)}</p>
-      ${form('/checkout', visitor, `Change to ${name}`, { plan, confirm: 'yes' })}
-      <p><a href="/checkout?${escapeHtml(String(new URLSearchParams({ ticket })))}">Back to all plans</a></p>
+  const choose =
+    (visitor: Visitor): Body =>
+    (write) => {
+      const { current, subscriptionId, user, ticket } = visitor;
+      const note = (text: string) => `<p class="current">${write(text)}</p>`;
+      const cards = planCards(write, (plan) => {
+        if (plan === 'free') return subscriptionId ? '' : note(CHECKOUT.yourPlan);
+        if (plan === current || (plan === 'pro' && current === 'legacy')) {
+          return note(CHECKOUT.yourPlan);
+        }
+        if (!forSale.includes(plan)) return note(CHECKOUT.notAvailable);
+        const { name } = PLANS[plan];
+        if (!subscriptionId) {
+          return form('/checkout', visitor, write(CHECKOUT.chooseThis, { plan: name }), { plan });
+        }
+        const query = new URLSearchParams({ ticket, plan });
+        return `<a class="button" href="/checkout?${escapeHtml(String(query))}">${write(CHECKOUT.changeToThis, { plan: name })}</a>`;
+      });
+      const earlier =
+        current === 'legacy' ? `<p class="lead">${write(CHECKOUT.earlierPlan)}</p>` : '';
+      return `<section class="pricing checkout">
+      <h1>${write(subscriptionId ? CHECKOUT.changePlan : CHECKOUT.choosePlan)}</h1>
+      <p class="lead">${write(CHECKOUT.forAccount, { account: user.email })}</p>${earlier}
+      ${cards}
+      ${subscriptionId ? `<div class="manage"><p>${write(CHECKOUT.manageHint)}</p>${manageButton(write, visitor)}</div>` : ''}
+      <p class="note">${write(CHECKOUT.note)}</p>
     </section>`;
-  }
+    };
+
+  const confirm =
+    (visitor: Visitor, plan: SoldPlan): Body =>
+    (write) => {
+      const { current, user, ticket } = visitor;
+      const names = { from: PLANS[current].name, plan: PLANS[plan].name };
+      const effect = isUpgrade(current, plan) ? CHECKOUT.confirmBigger : CHECKOUT.confirmSmaller;
+      return `<section class="legal checkout">
+      <h1>${write(CHECKOUT.confirmTitle, names)}</h1>
+      <p>${write(effect, { ...names, price: `$${PLANS[plan].price}` })}</p>
+      <p>${write(CHECKOUT.forAccount, { account: user.email })}</p>
+      ${form('/checkout', visitor, write(CHECKOUT.changeToThis, names), { plan, confirm: 'yes' })}
+      <p><a href="/checkout?${escapeHtml(String(new URLSearchParams({ ticket })))}">${write(CHECKOUT.backToPlans)}</a></p>
+    </section>`;
+    };
 
   /** The person a ticket is for, or the page that says why there is none. */
   async function visit(
@@ -162,16 +168,16 @@ export function addCheckout(
     ticket: string,
   ): Promise<{ visitor: Visitor; accounts: Accounts; polar: Polar } | Response> {
     if (!allow(context)) {
-      return show(context, message('Too many requests', 'Please wait a minute, then try again.'), 429);
+      return show(context, message(CHECKOUT.tooManyTitle, CHECKOUT.tooMany), 429);
     }
     if (!accounts || !polar || forSale.length === 0) {
-      return show(context, message('Plans are not for sale yet', 'Please come back later.'));
+      return show(context, message(CHECKOUT.notForSaleTitle, CHECKOUT.notForSale));
     }
     const userId = links.read(ticket);
-    if (!userId) return show(context, expired(), 400);
+    if (!userId) return show(context, expired, 400);
     await accounts.ready();
     const user = await accounts.find(userId);
-    if (!user) return show(context, expired(), 400);
+    if (!user) return show(context, expired, 400);
     const subscription = await accounts.subscription(user.id);
     const visitor: Visitor = isRunning(subscription)
       ? {
@@ -187,52 +193,26 @@ export function addCheckout(
 
   const unavailable = (context: Context, error: unknown) => {
     console.error('The checkout page failed', error);
-    return show(
-      context,
-      message('That did not work', 'Payments are unavailable right now, and nothing has changed. Please try again shortly.'),
-      502,
-    );
+    return show(context, message(CHECKOUT.failedTitle, CHECKOUT.failed), 502);
   };
 
   const isActive = ({ status }: Visitor) => status === 'active' || status === 'trialing';
 
-  const withManageButton = (page: string, visitor: Visitor) =>
-    page.replace('</section>', `${manageButton(visitor)}</section>`);
+  const withManageButton =
+    (page: Body, visitor: Visitor): Body =>
+    (write) =>
+      page(write).replace('</section>', () => `${manageButton(write, visitor)}</section>`);
 
   const needsPayment = (visitor: Visitor) =>
-    withManageButton(
-      message(
-        'Your subscription needs attention',
-        'Its last payment did not go through, or it is paused. Sort that out first, then you can change your plan.',
-      ),
-      visitor,
-    );
+    withManageButton(message(CHECKOUT.needsPaymentTitle, CHECKOUT.needsPayment), visitor);
 
   /** What people read when Polar did not change the plan. */
   function refusal(context: Context, visitor: Visitor, error: PolarError): Response | null {
     const because = (title: string, text: string, status: 402 | 409) =>
       show(context, withManageButton(message(title, text), visitor), status);
-    if (error.status === 402) {
-      return because(
-        'Your card was not charged',
-        'The payment did not go through, so you still have the plan you had. Check your card, then try again.',
-        402,
-      );
-    }
-    if (error.status === 403) {
-      return because(
-        'Your subscription is set to end',
-        'It was cancelled, so its plan cannot change. Resume it first, then choose the plan you want.',
-        409,
-      );
-    }
-    if (error.status === 409) {
-      return because(
-        'Another change is under way',
-        'Please wait a minute, then look at your subscription.',
-        409,
-      );
-    }
+    if (error.status === 402) return because(CHECKOUT.notChargedTitle, CHECKOUT.notCharged, 402);
+    if (error.status === 403) return because(CHECKOUT.endingTitle, CHECKOUT.ending, 409);
+    if (error.status === 409) return because(CHECKOUT.busyTitle, CHECKOUT.busy, 409);
     return null;
   }
 
@@ -290,18 +270,12 @@ export function addCheckout(
         console.error('Polar did not change a plan', error);
         return answer;
       }
-      const { name } = PLANS[plan];
+      const names = { from: PLANS[visitor.current].name, plan: PLANS[plan].name };
       return show(
         context,
         isUpgrade(visitor.current, plan)
-          ? message(
-              `You now have ${name}`,
-              'It switches on by itself, usually within a minute. You can close this page and open the extension again. Polar emails you the receipt.',
-            )
-          : message(
-              `${name} starts with your next month`,
-              `You keep ${PLANS[visitor.current].name} until the end of the month you paid for. You can close this page.`,
-            ),
+          ? message(CHECKOUT.biggerTitle, CHECKOUT.bigger, names)
+          : message(CHECKOUT.smallerTitle, CHECKOUT.smaller, names),
       );
     } catch (error) {
       return unavailable(context, error);

@@ -66,7 +66,3 @@ const SUPPORTED_CODES = new Set(REPLY_LANGUAGES.map((language) => language.code)
 export function isReplyLanguageCode(value: unknown): value is string {
   return typeof value === 'string' && SUPPORTED_CODES.has(value);
 }
-
-export function languageLabel(code: string): string {
-  return languageNames.of(code) ?? code;
-}

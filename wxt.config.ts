@@ -13,6 +13,13 @@ export default defineConfig({
   autoIcons: {
     baseIconPath: 'assets/icon.svg',
   },
+  hooks: {
+    // WXT uses the title of the popup page as the tooltip, and that one is not translated.
+    'build:manifestGenerated': (_, manifest) => {
+      const action = manifest.action ?? manifest.browser_action;
+      if (action) action.default_title = '__MSG_actionTitle__';
+    },
+  },
   manifest: ({ browser, mode }) => ({
     // The store name and summary, in every language: public/_locales.
     name: '__MSG_name__',
@@ -24,9 +31,6 @@ export default defineConfig({
       ...serverHost(mode === 'development'),
       'https://*.youtube.com/*',
     ],
-    action: {
-      default_title: 'Open Comment Summary & Search',
-    },
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {
