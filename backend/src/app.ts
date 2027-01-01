@@ -210,7 +210,6 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
       summarize: 'POST /summarize',
       chat: 'POST /chat',
       aiConfigured: Boolean(config.aiApiKey),
-      model: config.aiModel,
       accounts: Boolean(accounts),
     }),
   );
@@ -529,7 +528,6 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
                 commentCount: request.comments.length,
                 usedComments: reading.used,
                 notes: reading.notes,
-                model: config.aiModel,
                 account: payer.account,
               },
             };

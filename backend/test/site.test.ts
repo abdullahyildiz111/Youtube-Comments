@@ -56,6 +56,31 @@ describe('website', () => {
     assert.equal(info.health, '/health');
   });
 
+  it('does not name the AI model or provider on public endpoints or pages', async () => {
+    const app = createApp(readConfig(SETTINGS));
+    const hidden = /gemini|openrouter|deepseek|gpt-|flash-lite|"model"/i;
+    for (const path of ['/info', '/health']) {
+      const text = await (await app.request(path)).text();
+      assert.doesNotMatch(text, hidden, path);
+    }
+    const info = (await (await app.request('/info')).json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(info).sort(), [
+      'accounts',
+      'aiConfigured',
+      'chat',
+      'health',
+      'ok',
+      'service',
+      'summarize',
+    ]);
+    for (const path of ['/', '/checkout', '/privacy', '/refunds', '/terms']) {
+      const text = await (await app.request(path, html)).text();
+      assert.doesNotMatch(text, /gemini|openrouter|deepseek|gpt-|flash-lite/i, path);
+    }
+    const apiOnly = createApp(readConfig({ GEMINI_API_KEY: 'test' }));
+    assert.doesNotMatch(await (await apiOnly.request('/')).text(), hidden);
+  });
+
   it('tells search engines where the pages are', async () => {
     const app = createApp(readConfig(SETTINGS));
     const robots = await (await app.request('/robots.txt')).text();
