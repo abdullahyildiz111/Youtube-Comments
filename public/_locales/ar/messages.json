@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "ملخص بالذكاء الاصطناعي وبحث وتصدير لتعليقات YouTube"
+    "message": "Comments AI: تلخيص تعليقات YouTube والبحث فيها وتصديرها"
   },
   "description": {
-    "message": "ابحث في كل تعليقات وردود فيديو YouTube، واحصل على ملخص بالذكاء الاصطناعي، واطرح أسئلة، وصدّر إلى CSV أو PDF."
+    "message": "ابحث في كل تعليقات فيديو YouTube ورتّبها، واحصل على ملخصات بالذكاء الاصطناعي، واطرح أسئلة، وصدّر إلى CSV أو PDF."
   },
   "actionTitle": {
-    "message": "فتح Comment Summary & Search"
+    "message": "فتح Comments AI"
   }
 }

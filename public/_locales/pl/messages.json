@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "Podsumowanie AI, wyszukiwanie i eksport komentarzy YouTube"
+    "message": "Comments AI: Podsumuj, wyszukaj i eksportuj komentarze YouTube"
   },
   "description": {
-    "message": "Przeszukuj wszystkie komentarze i odpowiedzi pod filmem na YouTube, streszczaj je z AI, zadawaj pytania, eksportuj do CSV i PDF."
+    "message": "Szukaj i sortuj wszystkie komentarze pod filmem na YouTube, pobieraj streszczenia AI, zadawaj pytania i eksportuj do CSV lub PDF."
   },
   "actionTitle": {
-    "message": "Otwórz Comment Summary & Search"
+    "message": "Otwórz Comments AI"
   }
 }

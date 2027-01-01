@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "סיכום AI, חיפוש וייצוא של תגובות YouTube"
+    "message": "Comments AI: סיכום, חיפוש וייצוא של תגובות YouTube"
   },
   "description": {
-    "message": "חפשו בכל התגובות והתשובות לסרטון YouTube, קבלו סיכום AI, שאלו שאלות וייצאו ל-CSV או PDF."
+    "message": "חפשו ומיינו את כל התגובות בסרטון YouTube, קבלו סיכומי AI, שאלו שאלות וייצאו ל-CSV או PDF."
   },
   "actionTitle": {
-    "message": "פתיחת Comment Summary & Search"
+    "message": "פתיחת Comments AI"
   }
 }

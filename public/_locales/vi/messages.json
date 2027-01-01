@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "Tóm tắt AI, tìm kiếm và xuất bình luận YouTube"
+    "message": "Comments AI: Tóm tắt, tìm kiếm và xuất bình luận YouTube"
   },
   "description": {
-    "message": "Tìm trong mọi bình luận và câu trả lời của video YouTube, xem tóm tắt bằng AI, đặt câu hỏi và xuất ra CSV hoặc PDF."
+    "message": "Tìm và sắp xếp mọi bình luận trên video YouTube, nhận tóm tắt AI, đặt câu hỏi và xuất ra CSV hoặc PDF."
   },
   "actionTitle": {
-    "message": "Mở Comment Summary & Search"
+    "message": "Mở Comments AI"
   }
 }

@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "ШІ-підсумок, пошук та експорт коментарів YouTube"
+    "message": "Comments AI: підсумок, пошук та експорт коментарів YouTube"
   },
   "description": {
-    "message": "Пошук у всіх коментарях і відповідях до відео YouTube, ШІ-підсумок думок, запитання до коментарів, експорт у CSV та PDF."
+    "message": "Шукайте й сортуйте всі коментарі до відео YouTube, отримуйте ШІ-підсумки, ставте запитання та експортуйте в CSV або PDF."
   },
   "actionTitle": {
-    "message": "Відкрити Comment Summary & Search"
+    "message": "Відкрити Comments AI"
   }
 }

@@ -213,8 +213,9 @@ describe('the store texts', () => {
       const texts = read(locale);
       expect(Object.keys(texts).sort(), locale).toEqual(['actionTitle', 'description', 'name']);
       expect(texts.name!.message.length, locale).toBeLessThanOrEqual(75);
+      expect(texts.name!.message, locale).toMatch(/^Comments AI/);
       expect(texts.description!.message.length, locale).toBeLessThanOrEqual(132);
-      expect(texts.actionTitle!.message, locale).toContain('Comment Summary & Search');
+      expect(texts.actionTitle!.message, locale).toContain('Comments AI');
       if (locale === 'en') continue;
       for (const key of Object.keys(english)) {
         expect(texts[key]!.message, `${locale} ${key}`).not.toBe(english[key]!.message);

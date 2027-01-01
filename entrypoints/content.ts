@@ -567,7 +567,7 @@ export default defineContentScript({
         }
         node.textContent = JSON.stringify(report);
         if (debugRepliesEnabled()) {
-          console.info('[Comment Catcher] reply diagnostics', report);
+          console.info('[Comments AI] reply diagnostics', report);
         }
       } catch {
         // Page may deny the write; the message response still returns the report.

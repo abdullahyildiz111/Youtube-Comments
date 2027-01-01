@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "YouTubeコメントのAI要約・検索・エクスポート"
+    "message": "Comments AI: YouTubeコメントの要約・検索・エクスポート"
   },
   "description": {
-    "message": "YouTube動画のすべてのコメントと返信を検索し、AIで要約。コメントに質問したり、CSVやPDFに書き出したりできます。"
+    "message": "YouTube動画のすべてのコメントを検索・並べ替えし、AI要約を取得。質問して、CSVやPDFに書き出せます。"
   },
   "actionTitle": {
-    "message": "Comment Summary & Search を開く"
+    "message": "Comments AI を開く"
   }
 }

@@ -1,4 +1,4 @@
-# AI Summary, Search & Export for YouTube Comments
+# Comments AI
 
 A WXT, React, and TypeScript browser extension that loads the comments of a
 YouTube video, and lets people search, export, summarize and question them.

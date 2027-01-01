@@ -1,11 +1,11 @@
 {
   "name": {
-    "message": "KI-Zusammenfassung, Suche & Export für YouTube-Kommentare"
+    "message": "Comments AI: YouTube-Kommentare zusammenfassen, suchen und exportieren"
   },
   "description": {
-    "message": "Durchsuche alle Kommentare und Antworten eines YouTube-Videos, lass sie von KI zusammenfassen, stell Fragen, exportiere als CSV/PDF."
+    "message": "Alle Kommentare eines YouTube-Videos suchen und sortieren, KI-Zusammenfassungen holen, Fragen stellen, als CSV oder PDF exportieren."
   },
   "actionTitle": {
-    "message": "Comment Summary & Search öffnen"
+    "message": "Comments AI öffnen"
   }
 }
