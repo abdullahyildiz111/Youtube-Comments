@@ -1,4 +1,4 @@
-// ISO 639-1 covers the languages YouTube comments and Gemini can be asked
+// ISO 639-1 covers the languages YouTube comments and the AI model can be asked
 // to use, plus the Chinese and Portuguese variants people actually pick.
 const REPLY_LANGUAGE_CODE_LIST = `
 aa ab ae af ak am an ar as av ay az
