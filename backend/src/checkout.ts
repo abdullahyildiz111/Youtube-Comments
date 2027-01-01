@@ -5,7 +5,7 @@ import { isRunning, subscribedPlan, type Accounts, type User } from './accounts.
 import { plansForSale, type AppConfig } from './config.js';
 import { PLANS, isSoldPlan, type PlanId, type SoldPlan } from './plans.js';
 import { PolarError, isUpgrade, type Polar } from './polar.js';
-import { escapeHtml, planCards, type Site } from './site.js';
+import { escapeHtml, planCards, type Site, type Write } from './site.js';
 
 const LINK_LASTS_MS = 60 * 60_000;
 
@@ -114,9 +114,9 @@ export function addCheckout(
       'Open the extension, click the account button, then “Upgrade” or “Change plan” to get a new one.',
     );
 
-  function choose(visitor: Visitor): string {
+  function choose(write: Write, visitor: Visitor): string {
     const { current, subscriptionId, user, ticket } = visitor;
-    const cards = planCards((plan) => {
+    const cards = planCards(write, (plan) => {
       if (plan === 'free') return subscriptionId ? '' : '<p class="current">Your plan</p>';
       if (plan === current || (plan === 'pro' && current === 'legacy')) {
         return '<p class="current">Your plan</p>';
@@ -253,7 +253,7 @@ export function addCheckout(
         context,
         visitor.subscriptionId && wanted && canChange(visitor, wanted)
           ? confirm(visitor, wanted)
-          : choose(visitor),
+          : choose(site.writer(context), visitor),
       );
     } catch (error) {
       return unavailable(context, error);
@@ -275,7 +275,7 @@ export function addCheckout(
       if (found instanceof Response) return found;
       const { visitor, polar } = found;
       const plan = field('plan');
-      if (!isSoldPlan(plan) || !canChange(visitor, plan)) return show(context, choose(visitor));
+      if (!isSoldPlan(plan) || !canChange(visitor, plan)) return show(context, choose(site.writer(context), visitor));
 
       if (!visitor.subscriptionId) {
         return context.redirect(await polar.createCheckout(visitor.user, config.siteUrl, plan), 303);
@@ -313,7 +313,7 @@ export function addCheckout(
       const found = await visit(context, (await formField(context))('ticket'));
       if (found instanceof Response) return found;
       const { visitor, polar } = found;
-      if (!visitor.subscriptionId) return show(context, choose(visitor));
+      if (!visitor.subscriptionId) return show(context, choose(site.writer(context), visitor));
       return context.redirect(await polar.createPortalSession(visitor.user.id, config.siteUrl), 303);
     } catch (error) {
       return unavailable(context, error);
