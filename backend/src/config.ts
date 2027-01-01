@@ -1,3 +1,4 @@
+import { SOLD_PLANS, type PlanId, type SoldPlan } from './plans.js';
 import type { providers } from './providers.js';
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -26,16 +27,18 @@ export interface AppConfig {
   pocketBaseToken: string;
   /** Public address of the website, without a slash at the end. */
   siteUrl: string;
-  /** Shown on the website: who sells this, how to reach them, and the monthly price. */
+  /** Shown on the website: who sells this, and how to reach them. */
   sellerName: string;
   supportEmail: string;
+  /** What the plan from before January 2027 costs the people who still have it. */
   planPrice: string;
   /** Address in the Chrome Web Store. Empty until it is published there. */
   storeUrl: string;
   /** Nobody can buy a plan until every Polar setting is there. */
   polarAccessToken: string;
   polarWebhookSecret: string;
-  polarProductId: string;
+  /** The product of each plan. Empty for a plan that is not for sale. */
+  polarProducts: Record<Exclude<PlanId, 'free'>, string>;
   /** Empty when it is missing or has a typo in it: test and real sales must not be mixed up. */
   polarEnvironment: 'sandbox' | 'production' | '';
   polarApiBase: string;
@@ -45,10 +48,11 @@ export interface AppConfig {
   dailyLimitPerClient: number;
   /** With accounts, summaries one address may get per UTC month without signing in. */
   guestSummariesPerAddress: number;
-  /** Summaries and questions together that the paid plan has per UTC month. */
-  paidMonthlyActions: number;
-  /** What the AI may cost per UTC month for one person with the paid plan, in US dollars. */
-  paidMonthlyAiUsd: number;
+  /**
+   * What the AI may cost per UTC month for one person on each plan, in US dollars.
+   * People are never told the amount.
+   */
+  planAiUsd: Record<PlanId, number>;
   /** AI calls the whole service may make per UTC day. Infinity unless it is set. */
   dailyAiCallLimit: number;
   /** What the AI may cost the whole service per UTC month, in US dollars. Infinity unless it is set. */
@@ -120,7 +124,12 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     storeUrl: webAddress(env.STORE_URL),
     polarAccessToken: env.POLAR_ACCESS_TOKEN?.trim() ?? '',
     polarWebhookSecret: env.POLAR_WEBHOOK_SECRET?.trim() ?? '',
-    polarProductId: env.POLAR_PRODUCT_ID?.trim() ?? '',
+    polarProducts: {
+      starter: env.POLAR_PRODUCT_STARTER?.trim() ?? '',
+      pro: env.POLAR_PRODUCT_PRO?.trim() ?? '',
+      unlimited: env.POLAR_PRODUCT_UNLIMITED?.trim() ?? '',
+      legacy: env.POLAR_PRODUCT_ID?.trim() ?? '',
+    },
     // Tokens look the same in both, so this cannot be read from the token.
     polarEnvironment: polarEnvironment(env.POLAR_ENVIRONMENT),
     polarApiBase:
@@ -130,8 +139,14 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     rateLimitPerMinute: wholeNumber(env.RATE_LIMIT_PER_MINUTE, 5, 1),
     dailyLimitPerClient: wholeNumber(env.DAILY_LIMIT_PER_IP, 50, 1),
     guestSummariesPerAddress: wholeNumber(env.GUEST_SUMMARIES_PER_IP, 10, 0),
-    paidMonthlyActions: wholeNumber(env.PAID_MONTHLY_ACTIONS, 5_000, 1),
-    paidMonthlyAiUsd: amount(env.PAID_MONTHLY_AI_USD, 0) || 100,
+    // Each is below the price of its plan. 0 means the default, not "no cap".
+    planAiUsd: {
+      free: amount(env.FREE_MONTHLY_AI_USD, 0) || 0.5,
+      starter: amount(env.STARTER_MONTHLY_AI_USD, 0) || 3,
+      pro: amount(env.PRO_MONTHLY_AI_USD, 0) || 9,
+      unlimited: amount(env.UNLIMITED_MONTHLY_AI_USD, 0) || 50,
+      legacy: amount(env.LEGACY_MONTHLY_AI_USD, 0) || 5,
+    },
     // Safety switches for the whole service. They are off when missing or 0.
     dailyAiCallLimit: wholeNumber(env.DAILY_AI_CALL_LIMIT, 0, 0) || Infinity,
     monthlyAiBudgetUsd: amount(env.MONTHLY_AI_BUDGET_USD, 0) || Infinity,
@@ -159,10 +174,15 @@ const POLAR_SETTINGS = {
   POLAR_ENVIRONMENT: 'polarEnvironment',
   POLAR_ACCESS_TOKEN: 'polarAccessToken',
   POLAR_WEBHOOK_SECRET: 'polarWebhookSecret',
-  POLAR_PRODUCT_ID: 'polarProductId',
 } as const satisfies Record<string, keyof AppConfig>;
 
-/** Names of the settings that selling a plan still needs. */
+/** Names of the settings that selling any plan still needs. */
 export function missingPolarSettings(config: AppConfig): string[] {
   return Object.entries(POLAR_SETTINGS).flatMap(([name, key]) => (config[key] ? [] : [name]));
+}
+
+/** The plans people can buy now: each needs its own product. */
+export function plansForSale(config: AppConfig): SoldPlan[] {
+  if (missingPolarSettings(config).length > 0) return [];
+  return SOLD_PLANS.filter((plan) => config.polarProducts[plan]);
 }

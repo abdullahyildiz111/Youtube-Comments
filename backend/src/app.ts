@@ -4,15 +4,27 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import type { ContentfulStatusCode, StatusCode } from 'hono/utils/http-status';
-import { Accounts, isRunning, type AccountStatus, type Session, type User } from './accounts.js';
+import {
+  Accounts,
+  isRunning,
+  type AccountStatus,
+  type Admission,
+  type Session,
+  type User,
+} from './accounts.js';
 import { AiGate } from './ai-gate.js';
 import { BodyReader, MAX_BODY_BYTES } from './body.js';
 import { AccountBudgets, MonthlyBudget, pocketBaseSpendStore } from './budget.js';
+import { CheckoutLinks, addCheckout } from './checkout.js';
 import { clientKey, resolveClientIp } from './client-ip.js';
-import { missingKeyMessage, missingPolarSettings, type AppConfig } from './config.js';
+import {
+  missingKeyMessage,
+  missingPolarSettings,
+  plansForSale,
+  type AppConfig,
+} from './config.js';
 import { AiError } from './errors.js';
 import { MinuteLimiter, UsageCounter } from './limits.js';
-import type { ActionKind } from './plans.js';
 import { PocketBase } from './pocketbase.js';
 import { Polar, PolarError } from './polar.js';
 import { PROGRESS_TYPE, streamProgress, type Outcome } from './progress.js';
@@ -21,6 +33,7 @@ import { planReading, readThread, type ReadingPlan } from './reading.js';
 import { addSite } from './site.js';
 import {
   validateChatRequest,
+  validateCheckout,
   validateSignInFinish,
   validateSignInStart,
   validateSummaryRequest,
@@ -33,6 +46,8 @@ const REQUESTS_PER_ADDRESS_PER_MINUTE = 60;
 // monthly money at most. Whoever abuses that cannot take the AI from the others.
 // Half of no limit is no limit, so then only the limit per address is left.
 const GUEST_SHARE = 0.5;
+
+type ActionKind = 'summary' | 'question';
 
 const EXTENSION_ORIGIN = /^(?:chrome|moz|safari-web)-extension:\/\//;
 
@@ -57,7 +72,7 @@ function bearerToken(context: Context): string {
 /** `code` tells the extension what to offer next, whatever the wording. */
 const SIGN_IN: Outcome = {
   status: 401,
-  body: { error: 'Sign in to use AI summaries and questions.', code: 'SIGN_IN' },
+  body: { error: 'Sign in to use the AI features.', code: 'SIGN_IN' },
 };
 
 const TOO_MANY: Outcome = {
@@ -65,14 +80,14 @@ const TOO_MANY: Outcome = {
   body: { error: 'Too many summary requests. Please wait a minute.' },
 };
 
-function limitReached(kind: ActionKind, account: AccountStatus): Outcome {
-  const what =
-    account.plan === 'paid'
-      ? 'AI actions'
-      : `free ${kind === 'summary' ? 'summaries' : 'questions'}`;
+function limitReached(account: AccountStatus): Outcome {
   return {
     status: 402,
-    body: { error: `You have used all your ${what} for this month.`, code: 'PLAN_LIMIT', account },
+    body: {
+      error: 'You have used all your videos for this month.',
+      code: 'PLAN_LIMIT',
+      account,
+    },
   };
 }
 
@@ -103,8 +118,8 @@ function aiProblem(error: unknown, kind: ActionKind): Outcome {
       return {
         status: 402,
         body: {
-          error: 'You have reached the AI cost limit of your plan for this month. It resets next month.',
-          code: 'COST_LIMIT',
+          error: 'You have reached the fair-use limit of your plan for this month. It resets next month.',
+          code: 'FAIR_USE',
         },
       };
     case 'BUSY':
@@ -159,16 +174,22 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
           accessToken: config.polarAccessToken,
           apiBase: config.polarApiBase,
           webhookSecret: config.polarWebhookSecret,
-          productId: config.polarProductId,
+          products: config.polarProducts,
         })
       : null;
   const provider = config.polarEnvironment === 'sandbox' ? 'polar-sandbox' : 'polar';
+  const forSale = plansForSale(config);
   const accounts =
     pocketBase &&
-    new Accounts(pocketBase, config.paidMonthlyActions, polar && provider, ownerEmailHash);
+    new Accounts(pocketBase, {
+      provider: polar && provider,
+      forSale: forSale.length > 0,
+      ownerEmailHash,
+    });
   const accountBudgets =
-    accounts &&
-    new AccountBudgets(config.paidMonthlyAiUsd * 1_000_000, (userId) => accounts.spendStore(userId));
+    accounts && new AccountBudgets((userId) => accounts.spendStore(userId));
+  // Anyone could make links with an empty key, but without Polar there are none.
+  const checkoutLinks = new CheckoutLinks(config.siteUrl, config.polarAccessToken);
   accounts?.ready().catch((error: unknown) => {
     console.error('PocketBase is not ready. The next request tries again.', error);
   });
@@ -199,7 +220,16 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
     }),
   );
 
-  addSite(app, config);
+  const site = addSite(app, config);
+  if (site) {
+    addCheckout(app, site, {
+      config,
+      accounts,
+      polar,
+      links: checkoutLinks,
+      allow: (context) => addressLimiter.allow(clientOf(context)),
+    });
+  }
 
   // The website takes '/' once it is set up.
   app.on('GET', ['/', '/info'], (context) =>
@@ -355,13 +385,21 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
   /** Answers with the address of a page at Polar. */
   function billingRoute(
     path: string,
-    findUrl: (polar: Polar, user: User, accounts: Accounts) => Promise<string | null>,
+    findUrl: (
+      polar: Polar,
+      user: User,
+      accounts: Accounts,
+      context: Context,
+    ) => Promise<string | { problem: string } | null>,
   ): void {
     memberRoute('POST', path, async (context, { user }, accounts) => {
       if (!polar) return context.json({ error: 'Not found.' }, 404);
       try {
-        const url = await findUrl(polar, user, accounts);
-        return url ? context.json({ url }) : context.json({ error: 'Not found.' }, 404);
+        const url = await findUrl(polar, user, accounts, context);
+        if (!url) return context.json({ error: 'Not found.' }, 404);
+        return typeof url === 'string'
+          ? context.json({ url })
+          : context.json({ error: url.problem }, 400);
       } catch (error) {
         if (!(error instanceof PolarError)) throw error;
         console.error('Polar request failed', error);
@@ -373,14 +411,24 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
     });
   }
 
-  billingRoute('/billing/checkout', async (polar, user, accounts) => {
-    // Nobody should pay twice for the same plan.
-    if (isRunning(await accounts.subscription(user.id))) {
-      return polar.createPortalSession(user.id, config.siteUrl);
+  /**
+   * With a plan, the page at Polar where it is paid. Without one, our page where
+   * people choose. Whoever has a subscription always gets our page, which changes
+   * that one, because nobody should pay twice.
+   */
+  billingRoute('/billing/checkout', async (polar, user, accounts, context) => {
+    const wanted = validateCheckout(await context.req.json().catch(() => null));
+    if (typeof wanted === 'string') return { problem: wanted };
+    const { plan } = wanted;
+    const isSubscribed = isRunning(await accounts.subscription(user.id));
+    // The owner has everything already, and there may be nothing to change to.
+    if (forSale.length === 0 || (await accounts.isUnlimited(user))) {
+      return isSubscribed ? polar.createPortalSession(user.id, config.siteUrl) : null;
     }
-    // The owner has everything already.
-    if (await accounts.isUnlimited(user)) return null;
-    return polar.createCheckout(user, config.siteUrl);
+    if (plan && !forSale.includes(plan)) return null;
+    return plan && !isSubscribed
+      ? polar.createCheckout(user, config.siteUrl, plan)
+      : checkoutLinks.make(user.id, plan);
   });
 
   billingRoute('/billing/portal', async (polar, user, accounts) => {
@@ -415,16 +463,19 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
     client: string;
     user: User | null;
     account?: AccountStatus;
-    /** What the AI may cost for this person. Only the paid plan has such a limit. */
+    /** What the AI may cost for this person. Nobody is told about it. */
     budget?: MonthlyBudget;
+    /** The owner, who no limit stops. */
     unlimited?: boolean;
+    counted?: Admission['counted'];
   }
 
-  /** Counts one summary or question, however many AI calls it takes. */
-  async function takeAction(
+  /** Checks who asks and whether their plan has room for it. */
+  async function admit(
     context: Context,
     client: string,
     kind: ActionKind,
+    videoId: string,
     plan: ReadingPlan,
   ): Promise<Payer | Outcome> {
     if (!accounts) {
@@ -444,36 +495,31 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
       if (!user) return SIGN_IN;
       const unlimited = await accounts.isUnlimited(user);
       if (!unlimited && !minuteLimiter.allow(user.id)) return TOO_MANY;
-      const taken = await accounts.take(user, kind);
-      if (!taken.allowed) return limitReached(kind, taken.status);
-      const budget = taken.status.plan === 'paid' ? accountBudgets?.of(user.id) : undefined;
-      return {
-        client,
-        user,
-        account: taken.status,
-        budget,
-        unlimited: taken.status.unlimited === true,
-      };
+      const { allowed, status, counted } = await accounts.admit(user, videoId, kind, unlimited);
+      if (!allowed) return limitReached(status);
+      const budget = accountBudgets?.of(user.id, config.planAiUsd[status.planId] * 1_000_000);
+      return { client, user, account: status, budget, unlimited, counted };
     } catch (error) {
       return accountsUnavailable(error);
     }
   }
 
-  async function giveBack({ client, user }: Payer, kind: ActionKind, error: unknown): Promise<void> {
+  async function giveBack({ client, user, counted }: Payer, error: unknown): Promise<void> {
     const code = error instanceof AiError ? error.code : 'FAILED';
     if (!accounts) {
       if (code === 'BUSY') dailyRequests.refund(client);
       return;
     }
-    // People only pay for answers they got. Closing the browser halfway still
+    // Videos only count with a summary. Closing the browser halfway still
     // counts, or it would be a way around the limit.
     if (code === 'CANCELLED') return;
     if (!user) {
       guestSummaries.refund(client);
       return;
     }
-    await accounts.refund(user, kind).catch((refundError: unknown) => {
-      console.error('An AI action could not be given back', refundError);
+    if (!counted) return;
+    await accounts.refund(user, counted).catch((refundError: unknown) => {
+      console.error('A video could not be taken off the count', refundError);
     });
   }
 
@@ -511,7 +557,7 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
         if (typeof request === 'string') return context.json({ error: request }, 400);
 
         const plan = planReading(config, request);
-        const payer = await takeAction(context, client, kind, plan);
+        const payer = await admit(context, client, kind, request.videoId, plan);
         if ('status' in payer) return send(context, payer);
 
         const work = async (
@@ -532,7 +578,7 @@ export function createApp(config: AppConfig, ownerEmailHash?: string) {
               },
             };
           } catch (error) {
-            await giveBack(payer, kind, error);
+            await giveBack(payer, error);
             return aiProblem(error, kind);
           } finally {
             body.release();

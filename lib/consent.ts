@@ -3,7 +3,8 @@ const OPENED_KEY = 'comment-catcher:opened';
 
 // Raise this when people have to accept the terms and the privacy policy again.
 // They do so the next time they sign in, see PRIVACY.md.
-const CONSENT_VERSION = 2;
+// 3: accounts keep a code for each video that was summarized (January 2027).
+const CONSENT_VERSION = 3;
 
 interface StoredConsent {
   version?: unknown;

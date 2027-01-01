@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountMessage, AccountState, AccountStatus } from '@/lib/account';
+import {
+  FREE_VIDEOS,
+  type AccountMessage,
+  type AccountState,
+  type AccountStatus,
+} from '@/lib/account';
 import { fill, useUiText, type UiCopy } from '@/lib/ui-text';
 import { AccountIcon } from './icons';
 import { GoogleSignIn, type SignInProps } from './SignIn';
@@ -18,25 +23,22 @@ interface AccountMenuProps extends AccountPanelProps {
   children: ReactNode;
 }
 
-// For a server that does not say yet what the paid plan has.
-const PAID_ACTIONS = 5_000;
-
-/** What the month allows and how much of it is gone, summaries first. */
-export function usageMeters({ used, limits, unlimited }: AccountStatus, copy: UiCopy, language: string) {
-  if (unlimited === true) return [];
-  const meter = (template: string, count: number, limit = 0) => ({
-    text: fill(template, {
-      used: count.toLocaleString(language),
-      limit: limit.toLocaleString(language),
-    }),
-    share: limit > 0 ? Math.min(1, count / limit) : 1,
+/** How many videos were summarized this month, and of how many. */
+export function videoCount(
+  { videosUsed, videoLimit }: AccountStatus,
+  copy: UiCopy,
+  language: string,
+): string {
+  if (videoLimit === null && videosUsed === 1) return copy.oneVideoWithoutLimit;
+  return fill(videoLimit === null ? copy.videosWithoutLimit : copy.videosThisMonth, {
+    used: videosUsed.toLocaleString(language),
+    limit: videoLimit?.toLocaleString(language) ?? '',
   });
-  return limits.total !== undefined
-    ? [meter(copy.usedActions, used.summaries + used.questions, limits.total)]
-    : [
-        meter(copy.usedSummaries, used.summaries, limits.summaries),
-        meter(copy.usedQuestions, used.questions, limits.questions),
-      ];
+}
+
+export function planLabel({ planId, planName }: AccountStatus, copy: UiCopy): string {
+  if (planId === 'free') return copy.freePlan;
+  return planId === 'unlimited' ? copy.unlimitedPlan : fill(copy.namedPlan, { name: planName });
 }
 
 export function resetNote(status: AccountStatus, copy: UiCopy, language: string): string {
@@ -56,12 +58,8 @@ function SignedOutPanel({ signIn }: { signIn: SignInProps }) {
       <h2>{copy.signInTitle}</h2>
       <dl className="account-offer">
         <div>
-          <dt>3</dt>
-          <dd>{copy.summariesMonthly}</dd>
-        </div>
-        <div>
-          <dt>5</dt>
-          <dd>{copy.questionsMonthly}</dd>
+          <dt>{FREE_VIDEOS}</dt>
+          <dd>{copy.videosMonthly}</dd>
         </div>
       </dl>
       <GoogleSignIn {...signIn} />
@@ -78,6 +76,7 @@ function SignedInPanel({
 }: AccountPanelProps & { status: AccountStatus; onSignOut: () => void }) {
   const { language, copy } = useUiText();
   const [deleting, setDeleting] = useState(false);
+  const { videoLimit } = status;
 
   return (
     <>
@@ -85,48 +84,44 @@ function SignedInPanel({
         <span className="account-initial">{status.email.slice(0, 1)}</span>
         <div>
           <strong title={status.email}>{status.email}</strong>
-          <span>
-            {status.unlimited === true
-              ? copy.unlimitedPlan
-              : status.plan === 'paid'
-                ? copy.paidPlan
-                : copy.freePlan}
-          </span>
+          <span>{planLabel(status, copy)}</span>
         </div>
       </div>
 
-      {status.unlimited !== true && (
-        <>
-          <ul className="account-usage">
-            {usageMeters(status, copy, language).map(({ text, share }) => (
-              <li key={text}>
-                {text}
-                <span className="meter" aria-hidden="true">
-                  <span style={{ width: `${share * 100}%` }} />
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="note">{resetNote(status, copy, language)}</p>
-        </>
-      )}
+      <div className="account-usage">
+        <p>
+          {videoCount(status, copy, language)}
+          {videoLimit !== null && (
+            <span className="meter" aria-hidden="true">
+              <span style={{ width: `${Math.min(1, status.videosUsed / videoLimit) * 100}%` }} />
+            </span>
+          )}
+        </p>
+        {videoLimit !== null && <p className="note">{resetNote(status, copy, language)}</p>}
+      </div>
 
-      {status.unlimited !== true && status.billing === 'buy' && (
+      {status.billing === 'buy' && videoLimit !== null && (
         <div className="account-upgrade">
-          <p>
-            {fill(copy.upgradeHint, {
-              limit: (status.paidActions ?? PAID_ACTIONS).toLocaleString(language),
-            })}
-          </p>
+          <p>{copy.upgradeOffer}</p>
           <button
             type="button"
             className="primary-button"
             disabled={busy}
-            onClick={() => onAction('checkout')}
+            onClick={() => onAction('plans')}
           >
             {copy.upgrade}
           </button>
         </div>
+      )}
+      {status.billing === 'manage' && (
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={busy}
+          onClick={() => onAction('plans')}
+        >
+          {copy.changePlan}
+        </button>
       )}
       {status.billing === 'manage' && (
         <button

@@ -21,10 +21,13 @@ const member = (plan: 'free' | 'paid'): AccountState => ({
   token: 't',
   status: {
     email: 'ada@example.com',
+    planId: plan === 'paid' ? 'starter' : 'free',
+    planName: plan === 'paid' ? 'Starter' : 'Free',
+    videosUsed: 2,
+    videoLimit: plan === 'paid' ? 300 : 5,
+    canExport: false,
     plan,
-    used: { summaries: 0, questions: 0 },
-    limits: plan === 'paid' ? { total: 5_000 } : { summaries: 3, questions: 5 },
-    resetsAt: '2027-01-01T00:00:00.000Z',
+    resetsAt: '2100-01-01T00:00:00.000Z',
     billing: plan === 'paid' ? 'manage' : 'buy',
   },
 });
@@ -103,6 +106,42 @@ describe('the account menu', () => {
       expect(switches(html)[1], language).toContain('checked');
     }
     expect(switches(popover('en', undefined, 'light'))[1]).not.toContain('checked');
+  });
+});
+
+describe('the plan in the account menu', () => {
+  const text = (account: AccountState) => popover('en', account).replace(/<[^>]*>/g, '\n');
+
+  it('has its name and the videos of this month', () => {
+    expect(text(member('free'))).toContain('Free plan');
+    expect(text(member('free'))).toContain('2 / 5 videos this month');
+    expect(text(member('paid'))).toContain('Starter plan');
+    expect(text(member('paid'))).toContain('2 / 300 videos this month');
+  });
+
+  it('offers an upgrade on the free plan, and a change of plan on a paid one', () => {
+    const free = popover('en', member('free'));
+    expect(free).toContain('account-upgrade');
+    expect(free).toContain('>Upgrade</button>');
+    expect(free).not.toContain('Change plan');
+    expect(free).not.toContain('Manage subscription');
+    const paid = popover('en', member('paid'));
+    expect(paid).not.toContain('account-upgrade');
+    expect(paid).toContain('>Change plan</button>');
+    expect(paid).toContain('>Manage subscription</button>');
+  });
+
+  it('offers nothing while nothing is for sale', () => {
+    const account = member('free') as Extract<AccountState, { kind: 'signed-in' }>;
+    const { billing: _, ...status } = account.status;
+    const html = popover('en', { ...account, status });
+    expect(html).toContain('2 / 5 videos this month');
+    expect(html).not.toContain('Upgrade');
+    expect(html).not.toContain('Change plan');
+  });
+
+  it('tells people who are signed out how many videos are free', () => {
+    expect(text({ kind: 'signed-out' })).toMatch(/\n5\n+videos summarized every month\n/);
   });
 });
 

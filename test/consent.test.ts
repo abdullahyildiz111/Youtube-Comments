@@ -17,6 +17,8 @@ import { uiText, UiTextProvider } from '@/lib/ui-text';
 
 /** What the former consent screen saved. */
 const FORMER = { version: 2, at: '2026-12-24T10:00:00.000Z' };
+/** What the checkbox below the sign-in button saves. */
+const ACCEPTED = { version: 3, at: '2027-01-02T10:00:00.000Z' };
 const store = (values: Record<string, unknown>) => fakeBrowser.storage.local.set(values);
 
 beforeEach(() => fakeBrowser.reset());
@@ -32,15 +34,15 @@ describe('accepting the terms', () => {
     expect(await hasAcceptedTerms()).toBe(true);
   });
 
-  it('is not needed again after the former consent screen', async () => {
-    await store({ [CONSENT_KEY]: FORMER });
+  it('is not needed again, and keeps its date', async () => {
+    await store({ [CONSENT_KEY]: ACCEPTED });
     expect(await hasAcceptedTerms()).toBe(true);
     await acceptTerms();
-    expect((await fakeBrowser.storage.local.get(CONSENT_KEY))[CONSENT_KEY]).toEqual(FORMER);
+    expect((await fakeBrowser.storage.local.get(CONSENT_KEY))[CONSENT_KEY]).toEqual(ACCEPTED);
   });
 
   it('is needed for an earlier version, and after only asking for a summary', async () => {
-    for (const record of [{ ...FORMER, version: 1 }, { ...FORMER, to: 'ai' }]) {
+    for (const record of [{ ...FORMER, version: 1 }, FORMER, { ...ACCEPTED, to: 'ai' }]) {
       await store({ [CONSENT_KEY]: record });
       expect(await hasAcceptedTerms()).toBe(false);
     }
@@ -109,10 +111,13 @@ describe('Auto', () => {
 describe('signing in', () => {
   const status = {
     email: 'ada@example.com',
+    planId: 'free',
+    planName: 'Free',
+    videosUsed: 0,
+    videoLimit: 5,
+    canExport: false,
     plan: 'free',
-    used: { summaries: 0, questions: 0 },
-    limits: { summaries: 3, questions: 5 },
-    resetsAt: '2027-01-01T00:00:00.000Z',
+    resetsAt: '2100-01-01T00:00:00.000Z',
   };
 
   it('contacts nobody before the terms are accepted', async () => {
@@ -126,9 +131,9 @@ describe('signing in', () => {
 
   it.each([
     ['now', undefined],
-    ['on the former consent screen', FORMER],
-  ])('works for people who accepted the terms %s', async (_, former) => {
-    if (former) await store({ [CONSENT_KEY]: former });
+    ['before', ACCEPTED],
+  ])('works for people who accepted the terms %s', async (_, earlier) => {
+    if (earlier) await store({ [CONSENT_KEY]: earlier });
     else await acceptTerms();
     vi.spyOn(fakeBrowser.identity, 'getRedirectURL').mockReturnValue('https://id.test/');
     const window = vi

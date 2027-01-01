@@ -146,7 +146,8 @@
       <h2>Keep them as a spreadsheet or PDF</h2>
       <p>
         One click saves every loaded comment with its author, date, likes and replies. Useful for
-        creators, students and anyone who counts what people say.
+        creators, students and anyone who counts what people say. Part of the Pro and Unlimited
+        <a href="/pricing">plans</a>.
       </p>
     </div>
     <div class="sheet" role="img" aria-label="The exported comments in a spreadsheet">
@@ -170,31 +171,13 @@
 </div>
 
 <section id="pricing" class="pricing">
-  <h2>Free to use. Pay only for more AI.</h2>
-  <div class="plans">
-    <article>
-      <h3>Free</h3>
-      <p class="price">$0</p>
-      <ul>
-        <li>Load, sort, search and export without limits</li>
-        <li>{{guestSummaries}} AI summaries to try, without signing in</li>
-        <li>With a Google account: {{freeSummaries}} AI summaries and {{freeQuestions}} questions every month</li>
-      </ul>
-    </article>
-    <article class="is-paid">
-      <h3>Paid plan</h3>
-      <p class="price">{{price}} <span>a month</span></p>
-      <ul>
-        <li>Everything in Free</li>
-        <li>{{paidActions}} AI actions a month: each summary or question is one. A <a href="#plan-limits">limit on AI costs</a> applies too</li>
-        <li>Automatic summaries when you open a video, which count too</li>
-      </ul>
-    </article>
-  </div>
+  <h2>{{freeVideos}} videos a month, free. Pay only for more.</h2>
+  <!-- main plans -->
+  <p class="more"><a class="button" href="/pricing">See all plans</a></p>
   <p class="note">
-    You upgrade inside the extension. The plan renews every month, and you are charged each time, until you
-    cancel, which you can do there at any time. Polar, our reseller, handles the payment. Sales tax may be
-    added or included at checkout.
+    There is also Unlimited for {{unlimitedPrice}} a month, and Enterprise. You upgrade inside the extension.
+    Plans renew every month, and you are charged each time, until you cancel, which you can do there at any
+    time. Polar, our reseller, handles the payment. Sales tax may be added or included at checkout.
     <a href="/refunds">Not happy? You have 14 days to get your money back.</a>
   </p>
 </section>
@@ -214,7 +197,7 @@
     <details>
       <summary>What do you do with my data?</summary>
       <p>
-        Comments leave your browser only when you ask for a summary or an answer. With the paid plan, this
+        Comments leave your browser only when you ask for a summary or an answer. With a paid plan, this
         also happens for each video you open, unless you switch automatic summaries off. The comments are
         not stored on our server, and usernames are not sent. The
         <a href="/privacy">privacy policy</a> has the details.
@@ -224,19 +207,18 @@
       <summary>Can the AI be wrong?</summary>
       <p>Yes. It can miss or misread things, so check the comments themselves before you rely on it.</p>
     </details>
-    <details id="plan-limits">
-      <summary>Does the paid plan have limits?</summary>
+    <details>
+      <summary>What counts as a video?</summary>
       <p>
-        Two: {{paidActions}} AI actions a month, and at most {{paidAiCost}} a month in AI costs for one
-        account. A long comment section costs more than a short one, so summarizing many very long ones can
-        reach the second limit first. You pay nothing extra. The extension tells you when you reach a limit,
-        and both start again on the first of the month (UTC).
+        Every video you summarize counts once a month, however often you update its summary. The account
+        menu of the extension shows how many you have used. The count starts again on the first of the
+        month (UTC).
       </p>
     </details>
     <details>
       <summary>How do I cancel?</summary>
       <p>
-        Open the extension, click the account button, then “Manage subscription”. You keep the paid plan
+        Open the extension, click the account button, then “Manage subscription”. You keep your plan
         until the end of the month you paid for.
       </p>
     </details>

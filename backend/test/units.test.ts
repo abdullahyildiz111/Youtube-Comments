@@ -4,10 +4,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { AiGate } from '../src/ai-gate.js';
 import { clientKey, resolveClientIp } from '../src/client-ip.js';
 import { halve, splitComments, type Chunk } from '../src/chunks.js';
-import { readConfig } from '../src/config.js';
+import { plansForSale, readConfig } from '../src/config.js';
 import { AiError } from '../src/errors.js';
 import { MinuteLimiter, UsageCounter } from '../src/limits.js';
 import { parseNotes, renderNotes } from '../src/notes.js';
+import { PLANS } from '../src/plans.js';
 import { shorten } from '../src/text.js';
 
 const isError = (code: string) => (error: unknown) =>
@@ -200,14 +201,27 @@ describe('config', () => {
     assert.equal(config.aiRequestGapMs, 0);
   });
 
-  it('gives the paid plan 5000 actions unless told otherwise', () => {
-    const actions = (value?: string) => readConfig({ PAID_MONTHLY_ACTIONS: value }).paidMonthlyActions;
-    assert.deepEqual([undefined, '', '0', 'many', '300'].map(actions), [5_000, 5_000, 5_000, 5_000, 300]);
+  it('keeps the AI for a person cheaper than their plan unless told otherwise', () => {
+    const { planAiUsd } = readConfig({});
+    assert.deepEqual(planAiUsd, { free: 0.5, starter: 3, pro: 9, unlimited: 50, legacy: 5 });
+    for (const plan of ['starter', 'pro', 'unlimited', 'legacy'] as const) {
+      assert.ok(planAiUsd[plan] < PLANS[plan].price, plan);
+    }
+    const cap = (value?: string) => readConfig({ UNLIMITED_MONTHLY_AI_USD: value }).planAiUsd.unlimited;
+    assert.deepEqual([undefined, '', '0', '$50', '-1', '12.5'].map(cap), [50, 50, 50, 50, 50, 12.5]);
+    const old = readConfig({ PAID_MONTHLY_AI_USD: '100', PAID_MONTHLY_ACTIONS: '5000' });
+    assert.deepEqual(old.planAiUsd, planAiUsd, 'the settings of the earlier plan are not used');
   });
 
-  it('lets the AI cost 100 dollars for a paid account unless told otherwise', () => {
-    const cap = (value?: string) => readConfig({ PAID_MONTHLY_AI_USD: value }).paidMonthlyAiUsd;
-    assert.deepEqual([undefined, '', '0', '$50', '-1', '12.5'].map(cap), [100, 100, 100, 100, 100, 12.5]);
+  it('knows the product of each plan', () => {
+    const env = {
+      POLAR_PRODUCT_STARTER: ' a ',
+      POLAR_PRODUCT_PRO: 'b',
+      POLAR_PRODUCT_UNLIMITED: 'c',
+      POLAR_PRODUCT_ID: 'd',
+    };
+    assert.deepEqual(readConfig(env).polarProducts, { starter: 'a', pro: 'b', unlimited: 'c', legacy: 'd' });
+    assert.deepEqual(plansForSale(readConfig(env)), [], 'Polar itself is not set up');
   });
 
   it('limits the whole service only when asked to', () => {

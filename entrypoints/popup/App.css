@@ -262,11 +262,8 @@ p {
 }
 
 .account-usage {
-  margin: 0;
-  padding: 0;
   display: grid;
-  gap: 10px;
-  list-style: none;
+  gap: 4px;
 }
 
 .meter {
@@ -283,10 +280,6 @@ p {
   height: 100%;
   background: var(--red);
   border-radius: inherit;
-}
-
-.account-usage + .note {
-  margin-top: -6px;
 }
 
 .account-upgrade {
@@ -1083,6 +1076,19 @@ main > * {
 .comment-tools .chip {
   gap: 4px;
   padding-inline: 10px;
+}
+
+.export-locked {
+  order: 1;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--chip);
+  border-radius: 12px;
 }
 
 .comment-tools .switch-row {

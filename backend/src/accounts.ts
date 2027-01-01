@@ -1,14 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  FREE_LIMITS,
-  isAllowed,
-  monthKey,
-  nextMonth,
-  type ActionKind,
-  type PlanLimits,
-  type PlanName,
-  type Usage,
-} from './plans.js';
+import { PLANS, monthKey, nextMonth, videoCode, type PlanId } from './plans.js';
 import type { SpendStore } from './budget.js';
 import { hasEnded, type Provider, type SubscriptionChange } from './polar.js';
 import { PocketBaseError, type PocketBase } from './pocketbase.js';
@@ -30,16 +21,40 @@ export interface Session {
 /** What the extension shows about an account. */
 export interface AccountStatus {
   email: string;
-  plan: PlanName;
-  used: Usage;
-  limits: PlanLimits;
+  planId: PlanId;
+  planName: string;
+  /** Different videos summarized this month. */
+  videosUsed: number;
+  /** Null means as many as they like. */
+  videoLimit: number | null;
+  canExport: boolean;
+  /** Whether videos can be summarized by themselves, which every paid plan has. */
+  plan: 'free' | 'paid';
   resetsAt: string;
   /** What to offer: buying a plan, or managing the one they have. */
   billing?: 'buy' | 'manage';
-  /** Actions a month the paid plan has. Comes with the offer to buy it. */
-  paidActions?: number;
-  /** The owner's account, with every paid feature and no monthly limits. */
+  /** The plan Unlimited, or the owner's account. */
   unlimited?: true;
+  /** The same counts for extensions from before January 2027, which read nothing else. */
+  used: { summaries: number; questions: number };
+  limits: { total?: number };
+  paidActions?: number;
+}
+
+/** What one request about a video may do. */
+export interface Admission {
+  allowed: boolean;
+  status: AccountStatus;
+  /** Set if this request was the one that counted the video. */
+  counted?: { month: string; code: string };
+}
+
+export interface AccountsOptions {
+  /** Who sells the plans. Null while nobody does. */
+  provider?: Provider | null;
+  /** Whether there is a plan to buy. */
+  forSale?: boolean;
+  ownerEmailHash?: string;
 }
 
 export interface Subscription {
@@ -48,6 +63,8 @@ export interface Subscription {
   /** Missing for a plan that was given by hand. */
   provider?: Provider | '';
   provider_id?: string;
+  /** Missing for a plan that was given by hand, or bought before there were several. */
+  plan?: string;
   status?: string;
   subscribed_at?: string;
   event_at?: string;
@@ -72,8 +89,14 @@ function isNews(change: SubscriptionChange, known: Subscription | null): boolean
   return at > knownAt && !isRunning(known);
 }
 
-function planOf(subscription: Subscription | null): PlanName {
-  return Date.parse(subscription?.paid_until ?? '') > Date.now() ? 'paid' : 'free';
+/** The plan a subscription is for, whether or not it is paid at the moment. */
+export function subscribedPlan({ plan }: Subscription): PlanId {
+  return plan && plan !== 'free' && Object.hasOwn(PLANS, plan) ? (plan as PlanId) : 'legacy';
+}
+
+function planOf(subscription: Subscription | null): PlanId {
+  const isPaid = Date.parse(subscription?.paid_until ?? '') > Date.now();
+  return subscription && isPaid ? subscribedPlan(subscription) : 'free';
 }
 
 export interface SignInStart {
@@ -106,16 +129,17 @@ export class Accounts {
   private prepared: Promise<void> | null = null;
   // Counting is read-then-write, so each account's changes wait in line.
   private readonly queues = new Map<string, Promise<unknown>>();
-  private readonly limits: Record<PlanName, PlanLimits>;
+  private readonly provider: Provider | null;
+  private readonly forSale: boolean;
+  private readonly ownerEmailHash: string;
 
   constructor(
     private readonly pocketBase: PocketBase,
-    private readonly paidActions: number,
-    /** Who sells the paid plan. Null while it is not for sale. */
-    private readonly provider: Provider | null = null,
-    private readonly ownerEmailHash = OWNER_EMAIL_HASH,
+    { provider = null, forSale = false, ownerEmailHash = OWNER_EMAIL_HASH }: AccountsOptions = {},
   ) {
-    this.limits = { free: FREE_LIMITS, paid: { total: paidActions } };
+    this.provider = provider;
+    this.forSale = forSale;
+    this.ownerEmailHash = ownerEmailHash;
   }
 
   /** Tried again on the next request if PocketBase was not up yet. */
@@ -215,36 +239,58 @@ export class Accounts {
   }
 
   async status(user: User): Promise<AccountStatus> {
-    const [subscription, usage, unlimited] = await Promise.all([
+    const [subscription, videos, unlimited] = await Promise.all([
       this.subscription(user.id),
-      this.usage(user, monthKey()),
+      this.videos(user.id, monthKey()),
       this.isUnlimited(user),
     ]);
-    return this.describe(user, subscription, usage, unlimited);
+    return this.describe(user, subscription, videos.length, unlimited);
   }
 
-  /** Counts one action. `allowed` is false, and nothing is counted, at the limit. */
-  take(user: User, kind: ActionKind): Promise<{ allowed: boolean; status: AccountStatus }> {
+  /** The person with this ID, or null if they deleted their account. */
+  async find(userId: string): Promise<User | null> {
+    const record = await this.pocketBase.find<{ id: string; email?: string }>(
+      `collections/users/records/${encodeURIComponent(userId)}`,
+    );
+    return record && { id: record.id, email: record.email ?? '' };
+  }
+
+  /**
+   * A summary counts its video, but only once a month. A question counts nothing,
+   * and needs a video that was counted or room for another one. `unlimited` is what
+   * isUnlimited said about this person.
+   */
+  admit(
+    user: User,
+    videoId: string,
+    kind: 'summary' | 'question',
+    unlimited: boolean,
+  ): Promise<Admission> {
     return this.inLine(user.id, async () => {
       const month = monthKey();
-      const [subscription, usage, unlimited] = await Promise.all([
+      const [subscription, videos] = await Promise.all([
         this.subscription(user.id),
-        this.usage(user, month),
-        this.isUnlimited(user),
+        this.videos(user.id, month),
       ]);
-      if (!unlimited && !isAllowed(this.limits[planOf(subscription)], usage, kind)) {
-        return { allowed: false, status: this.describe(user, subscription, usage) };
+      const describe = (count: number) => this.describe(user, subscription, count, unlimited);
+      const code = videoCode(user.id, month, videoId);
+      if (videos.includes(code)) return { allowed: true, status: describe(videos.length) };
+
+      const limit = PLANS[planOf(subscription)].videos;
+      if (!unlimited && limit !== null && videos.length >= limit) {
+        return { allowed: false, status: describe(videos.length) };
       }
-      const next = await this.count(user, month, usage, kind, 1);
-      return { allowed: true, status: this.describe(user, subscription, next, unlimited) };
+      if (kind === 'question') return { allowed: true, status: describe(videos.length) };
+      await this.saveVideos(user.id, month, [...videos, code]);
+      return { allowed: true, status: describe(videos.length + 1), counted: { month, code } };
     });
   }
 
-  /** Gives an action back when the person got no answer for it. */
-  refund(user: User, kind: ActionKind): Promise<void> {
+  /** Takes a video off the count when its summary failed. */
+  refund(user: User, { month, code }: NonNullable<Admission['counted']>): Promise<void> {
     return this.inLine(user.id, async () => {
-      const month = monthKey();
-      await this.count(user, month, await this.usage(user, month), kind, -1);
+      const videos = await this.videos(user.id, month);
+      await this.saveVideos(user.id, month, videos.filter((other) => other !== code));
     });
   }
 
@@ -297,6 +343,7 @@ export class Accounts {
           paid_until: change.paidUntil.toISOString(),
           provider: this.provider,
           provider_id: change.subscriptionId,
+          plan: change.plan,
           status: change.status,
           subscribed_at: change.createdAt.toISOString(),
           event_at: change.at.toISOString(),
@@ -339,60 +386,49 @@ export class Accounts {
   private describe(
     user: User,
     subscription: Subscription | null,
-    used: Usage,
-    unlimited = false,
+    videosUsed: number,
+    isOwner = false,
   ): AccountStatus {
-    if (unlimited) {
-      const status: AccountStatus = {
-        email: user.email,
-        plan: 'paid',
-        used,
-        limits: {},
-        resetsAt: nextMonth(),
-        unlimited: true,
-      };
-      // An existing subscription can still be managed or cancelled.
-      if (this.provider && isRunning(subscription)) status.billing = 'manage';
-      return status;
-    }
-    const plan = planOf(subscription);
+    const planId = isOwner ? 'unlimited' : planOf(subscription);
+    const { name, videos, canExport } = PLANS[planId];
     const status: AccountStatus = {
       email: user.email,
-      plan,
-      used,
-      limits: this.limits[plan],
+      planId,
+      planName: name,
+      videosUsed,
+      videoLimit: videos,
+      canExport,
+      plan: planId === 'free' ? 'free' : 'paid',
       resetsAt: nextMonth(),
+      used: { summaries: videosUsed, questions: 0 },
+      limits: videos === null ? {} : { total: videos },
     };
+    if (videos === null) status.unlimited = true;
+    // The owner can have a subscription too, and manage or cancel it.
     if (this.provider && isRunning(subscription)) status.billing = 'manage';
-    else if (this.provider && plan === 'free') {
+    else if (this.provider && this.forSale && planId === 'free') {
       status.billing = 'buy';
-      status.paidActions = this.paidActions;
+      status.paidActions = PLANS.pro.videos ?? undefined;
     }
     return status;
   }
 
-  private async usage(user: User, month: string): Promise<Usage> {
-    const record = await this.pocketBase.find<Partial<Usage>>(
-      `collections/ai_usage/records/${recordId(user.id, month)}`,
+  private async videos(userId: string, month: string): Promise<string[]> {
+    const record = await this.pocketBase.find<{ videos?: unknown }>(
+      `collections/ai_usage/records/${recordId(userId, month)}`,
     );
-    return { summaries: record?.summaries ?? 0, questions: record?.questions ?? 0 };
+    // Null until the first one, and in months from before videos were counted.
+    return Array.isArray(record?.videos) ? (record.videos as string[]) : [];
   }
 
-  private async count(
-    user: User,
-    month: string,
-    usage: Usage,
-    kind: ActionKind,
-    change: number,
-  ): Promise<Usage> {
-    const next = { ...usage };
-    if (kind === 'summary') next.summaries = Math.max(0, usage.summaries + change);
-    else next.questions = Math.max(0, usage.questions + change);
-    await saveRecord(this.pocketBase, 'ai_usage', recordId(user.id, month), next, {
-      user: user.id,
-      month,
-    });
-    return next;
+  private saveVideos(userId: string, month: string, videos: string[]): Promise<void> {
+    return saveRecord(
+      this.pocketBase,
+      'ai_usage',
+      recordId(userId, month),
+      { videos },
+      { user: userId, month },
+    );
   }
 
   private inLine<T>(key: string, task: () => Promise<T>): Promise<T> {

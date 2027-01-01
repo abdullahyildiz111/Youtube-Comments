@@ -44,8 +44,8 @@ interface FakeUser {
 }
 
 const names: Record<string, string[]> = {
-  subscriptions: ['user', 'paid_until', 'provider', 'provider_id', 'status', 'subscribed_at', 'event_at'],
-  ai_usage: ['user', 'month', 'summaries', 'questions', 'micro_usd'],
+  subscriptions: ['user', 'paid_until', 'provider', 'provider_id', 'plan', 'status', 'subscribed_at', 'event_at'],
+  ai_usage: ['user', 'month', 'videos', 'micro_usd'],
   ai_spend: ['month', 'micro_usd'],
 };
 
@@ -156,7 +156,14 @@ export class FakePocketBase extends FakeServer {
 }
 
 export const DAY = 86_400_000;
+/** The product of the one plan that was sold before there were several. */
 export const PRODUCT = '7b1e0f4c-52a7-4d0e-9d54-0f9f7d3b7a11';
+export const PRODUCTS = {
+  starter: '11111111-52a7-4d0e-9d54-0f9f7d3b7a11',
+  pro: '22222222-52a7-4d0e-9d54-0f9f7d3b7a11',
+  unlimited: '33333333-52a7-4d0e-9d54-0f9f7d3b7a11',
+  legacy: PRODUCT,
+};
 // Any 24 bytes. Polar shows secrets in this form.
 const SECRET = `whsec_${Buffer.from('a secret only for the tests').toString('base64')}`;
 
@@ -168,6 +175,8 @@ export class FakePolar extends FakeServer {
   subscriptions = new Map<string, string>();
   /** Calls that answer 500, such as "DELETE /v1/subscriptions". */
   failing: string[] = [];
+  /** What changing a plan answers instead of working, such as 402 for a refused card. */
+  refusesChange = 0;
 
   /** Settings that make the API sell through this. */
   get settings(): Partial<AppConfig> {
@@ -179,7 +188,7 @@ export class FakePolar extends FakeServer {
       polarAccessToken: 'polar_oat_test',
       polarApiBase: this.url,
       polarWebhookSecret: SECRET,
-      polarProductId: PRODUCT,
+      polarProducts: PRODUCTS,
     };
   }
 
@@ -188,6 +197,7 @@ export class FakePolar extends FakeServer {
     this.customers = [];
     this.subscriptions = new Map();
     this.failing = [];
+    this.refusesChange = 0;
   }
 
   /** What was called, without what was sent. */
@@ -257,6 +267,7 @@ export class FakePolar extends FakeServer {
         if (status === 'canceled') return reply(403, { error: 'AlreadyCanceledSubscription' });
         this.subscriptions.set(id, 'canceled');
       }
+      if (request.method === 'PATCH' && this.refusesChange) return reply(this.refusesChange, {});
       return reply(200, { id, status: this.subscriptions.get(id) });
     }
     return reply(404, {});

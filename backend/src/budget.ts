@@ -22,7 +22,7 @@ export interface Reservation {
 
 const REACHED = {
   MONTHLY_BUDGET: 'MONTHLY_AI_BUDGET_USD reached. No more AI calls until next month.',
-  ACCOUNT_BUDGET: 'An account reached PAID_MONTHLY_AI_USD. It gets no more AI calls until next month.',
+  ACCOUNT_BUDGET: 'An account reached the AI cost cap of its plan. It gets no more AI calls until next month.',
 };
 
 /** Stops AI calls once a calendar month (UTC) has cost the set amount. */
@@ -35,7 +35,7 @@ export class MonthlyBudget {
 
   /** Without a store the month is kept in memory, and a restart forgets it. */
   constructor(
-    private readonly limitMicroUsd: number,
+    private limitMicroUsd: number,
     private readonly store?: SpendStore,
     private readonly errorCode: keyof typeof REACHED = 'MONTHLY_BUDGET',
   ) {}
@@ -76,6 +76,11 @@ export class MonthlyBudget {
     };
   }
 
+  /** A person's limit changes with their plan, and what they have cost stays. */
+  setLimit(limitMicroUsd: number): void {
+    this.limitMicroUsd = limitMicroUsd;
+  }
+
   /** Whether the month would still be under this part of its limit after spending `extra`. */
   async isBelow(share: number, extra = 0): Promise<boolean> {
     await this.openMonth();
@@ -114,20 +119,19 @@ export class MonthlyBudget {
   }
 }
 
-/** A budget of its own for every account, each with the same limit. */
+/** A budget of its own for every account. */
 export class AccountBudgets {
-  // They stay in memory, which is little for each person with a paid plan.
+  // They stay in memory, which is little for each person who uses the AI.
   private readonly budgets = new Map<string, MonthlyBudget>();
 
-  constructor(
-    private readonly limitMicroUsd: number,
-    private readonly storeOf: (accountId: string) => SpendStore,
-  ) {}
+  constructor(private readonly storeOf: (accountId: string) => SpendStore) {}
 
-  of(accountId: string): MonthlyBudget {
+  /** `limitMicroUsd` is what the plan they have now allows. */
+  of(accountId: string, limitMicroUsd: number): MonthlyBudget {
     let budget = this.budgets.get(accountId);
-    if (!budget) {
-      budget = new MonthlyBudget(this.limitMicroUsd, this.storeOf(accountId), 'ACCOUNT_BUDGET');
+    if (budget) budget.setLimit(limitMicroUsd);
+    else {
+      budget = new MonthlyBudget(limitMicroUsd, this.storeOf(accountId), 'ACCOUNT_BUDGET');
       this.budgets.set(accountId, budget);
     }
     return budget;

@@ -1,3 +1,4 @@
+import { SOLD_PLANS, isSoldPlan, type SoldPlan } from './plans.js';
 import { shorten } from './text.js';
 import type { ChatRequest, ChatTurn, IncomingComment, SummaryRequest } from './types.js';
 
@@ -153,4 +154,11 @@ export function validateSignInFinish(
     return 'codeVerifier is not valid.';
   }
   return { ...start, code, codeVerifier };
+}
+
+/** The plan may be left out: people then choose on the website. */
+export function validateCheckout(body: unknown): { plan?: SoldPlan } | string {
+  const plan = (body as { plan?: unknown } | null)?.plan;
+  if (plan === undefined || plan === null) return {};
+  return isSoldPlan(plan) ? { plan } : `plan must be one of ${SOLD_PLANS.join(', ')}.`;
 }

@@ -77,6 +77,8 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
         { name: 'paid_until', type: 'date', required: true },
         { name: 'provider', type: 'text' },
         { name: 'provider_id', type: 'text' },
+        // Starter, pro, unlimited or legacy. Empty means legacy.
+        { name: 'plan', type: 'text' },
         { name: 'status', type: 'text' },
         // When it was made, and when the newest thing Polar reported about it happened.
         { name: 'subscribed_at', type: 'date' },
@@ -90,9 +92,9 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
       fields: [
         user,
         { name: 'month', type: 'text', required: true },
-        { name: 'summaries', type: 'number', onlyInt: true, min: 0 },
-        { name: 'questions', type: 'number', onlyInt: true, min: 0 },
-        // What the AI cost for them, in millionths of a US dollar. Counted on the paid plan.
+        // One code for each video they summarized, see videoCode. 15 bytes each.
+        { name: 'videos', type: 'json', maxSize: 2_000_000 },
+        // What the AI cost for them, in millionths of a US dollar.
         { name: 'micro_usd', type: 'number', onlyInt: true, min: 0 },
         ...TIMESTAMPS,
       ],

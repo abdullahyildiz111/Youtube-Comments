@@ -6,6 +6,14 @@ export function RefreshIcon() {
   );
 }
 
+export function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M17 9V7A5 5 0 0 0 7 7v2a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2ZM9 7a3 3 0 1 1 6 0v2H9V7Zm8 13H7v-9h10v9Zm-5-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
+    </svg>
+  );
+}
+
 export function WindowIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
