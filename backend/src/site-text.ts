@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 
-// The English templates in site/ are the original. site/i18n/en.json gives every text in them a
-// name, and the other files there have the translation under the same name. A text that changes in
-// a template no longer matches en.json and is shown in English until it is translated again, so
-// an outdated translation is never shown.
+// The English texts are the original: the templates in site/, the plan cards in site.ts and
+// checkout-texts.ts. site/i18n/en.json gives each of them a name, and the other files there have
+// the translation under the same name. A text that changes no longer matches en.json and is shown
+// in English until it is translated again, so an outdated translation is never shown.
 
 /** Gives the translation of a text, or the text itself. */
 export type Translate = (text: string) => string;

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import type { Context, Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { CHECKOUT } from './checkout-texts.js';
 import type { AppConfig } from './config.js';
 import { ENTERPRISE_EMAIL, GUEST_SUMMARIES, PLANS, SOLD_PLANS } from './plans.js';
 import { chooseLanguage, matchLanguage, SITE_LANGUAGES, type SiteLanguage } from './site-language.js';
@@ -44,7 +45,7 @@ const PAGES = {
   // Made for each person, see checkout.ts.
   '/checkout': {
     file: '',
-    title: 'Choose your plan',
+    title: CHECKOUT.choosePlan,
     description: 'Choose or change the plan of your account.',
   },
 } as const;
@@ -78,7 +79,7 @@ function read(name: string): string {
 }
 
 /** Numbers are written the way the language does. */
-type Values = Record<string, string | number>;
+export type Values = Record<string, string | number>;
 
 /** Puts an English template in the language of the page, then the values in place of its {{names}}. */
 export type Write = (template: string, values?: Values) => string;
@@ -121,7 +122,7 @@ export function planCards(
   if (withEnterprise) {
     cards.push(
       write(
-        `<article>
+        `<article class="is-enterprise">
       <h3>{{plan}}</h3>
       <p class="price">Let’s talk</p>
       <p class="videos">For teams and bigger needs</p>
@@ -135,7 +136,6 @@ export function planCards(
   return `<div class="plans">${cards.join('')}</div>`;
 }
 
-const CHOOSE_PLAN = 'Choose {{plan}}';
 const ADD_TO_BROWSER = '<a class="button" href="{{storeUrl}}">Add to your browser</a>';
 const LANGUAGE_MENU = 'Language';
 
@@ -155,7 +155,8 @@ export function siteTexts(): string[] {
     collect(page.description);
     if (page.file) write(read(page.file));
   }
-  planCards(write, () => write(CHOOSE_PLAN));
+  planCards(write, () => '');
+  Object.values(CHECKOUT).forEach((text) => write(text));
   return [...texts];
 }
 
@@ -238,7 +239,7 @@ export function addSite(app: Hono, config: AppConfig): Site | null {
 
   const toCheckout = (write: Write) => (plan: CardPlan) => {
     if (plan !== 'free') {
-      return `<a class="button" href="/checkout?plan=${plan}">${write(CHOOSE_PLAN, { plan: PLANS[plan].name })}</a>`;
+      return `<a class="button" href="/checkout?plan=${plan}">${write(CHECKOUT.chooseThis, { plan: PLANS[plan].name })}</a>`;
     }
     return config.storeUrl ? write(ADD_TO_BROWSER) : '';
   };

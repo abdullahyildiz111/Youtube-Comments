@@ -123,9 +123,10 @@ describe('selling the plans with Polar', () => {
     const receive = async (body: string, headers: Record<string, string>) =>
       (await app.request('/billing/webhook', { method: 'POST', headers, body })).status;
     /** What a page of the website answers, and where it leads. */
-    const visit = async (path: string, form?: Record<string, string>) => {
+    const visit = async (path: string, form?: Record<string, string>, language = '') => {
       const response = await app.request(path, {
         method: form ? 'POST' : 'GET',
+        headers: { 'Accept-Language': language },
         body: form && new URLSearchParams(form),
       });
       const { status, headers } = response;
@@ -659,6 +660,32 @@ describe('selling the plans with Polar', () => {
         assert.match(page.text, /needs attention[\s\S]*Manage subscription/);
       }
       assert.deepEqual(changes(), []);
+    });
+
+    it('speaks the language of the visitor on every step', async () => {
+      const { ticket, visit, report } = api();
+      const mine = await ticket();
+      const first = await visit(`/checkout?ticket=${mine}`, undefined, 'tr');
+      assert.match(first.text, /<html lang="tr"[\s\S]*Hesap: ada@example\.com[\s\S]*Starter planını seç/);
+
+      await report({ data: product('starter') });
+      polar.subscriptions.set('first', 'active');
+      const cards = await visit(`/checkout?ticket=${mine}&lang=de`, undefined, 'tr');
+      assert.match(cards.text, /<html lang="de"[\s\S]*Zu Pro wechseln/);
+      // A language that was picked stays on in the links and the forms, and the ticket in the menu.
+      assert.match(cards.text, /href="\/checkout\?lang=de&#38;ticket=[^"]*plan=pro"/);
+      assert.match(cards.text, /action="\/checkout\/manage\?lang=de"/);
+      assert.ok(cards.text.includes(`href="?ticket=${mine}&#38;lang=ja"`));
+
+      const change = { ticket: mine, plan: 'pro', confirm: 'yes' };
+      polar.refusesChange = 402;
+      assert.match((await visit('/checkout', change, 'es')).text, /No se ha cobrado nada en tu tarjeta/);
+      polar.refusesChange = 0;
+      const done = await visit('/checkout?lang=ar', change);
+      assert.match(done.text, /<html lang="ar" dir="rtl">[\s\S]*لديك الآن Pro/);
+      // This page is the answer to a form, so it has no address to open in another language.
+      assert.doesNotMatch(done.text, /class="languages"/);
+      assert.match((await visit('/checkout?ticket=nonsense', undefined, 'fr')).text, /Ce lien a expiré/);
     });
   });
 

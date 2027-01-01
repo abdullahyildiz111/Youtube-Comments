@@ -432,11 +432,14 @@ Persian and Hebrew.
 which wins over the browser and stays on while people move through the site. There is no
 cookie.
 
-The English pages in `backend/site/` are the source. `backend/site/i18n/en.json` gives
-each English text a name, and `tr.json` and the others hold the translation under the
-same name. After changing or adding an English text, update it in `en.json` and in every
-other language. Until then that text shows in English, and `npm test` names what is
-missing. The English version of the legal pages prevails, and the translated ones say so.
+The English texts are the source: the pages in `backend/site/`, the plan cards in
+`backend/src/site.ts` and the checkout page in `backend/src/checkout-texts.ts`. Starter,
+Pro, Unlimited and Enterprise are names and stay as they are in every language.
+`backend/site/i18n/en.json` gives each English text a name, and `tr.json` and the others
+hold the translation under the same name. After changing or adding an English text,
+update it in `en.json` and in every other language. Until then that text shows in
+English, and `npm test` names what is missing. The English version of the legal pages
+prevails, and the translated ones say so.
 
 ## Payments
 

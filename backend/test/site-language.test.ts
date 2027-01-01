@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
+import { PLANS, SOLD_PLANS } from '../src/plans.js';
 import { chooseLanguage, parseAcceptLanguage, SITE_LANGUAGES } from '../src/site-language.js';
 import { readTexts, translateTemplate } from '../src/site-text.js';
 import { siteTexts } from '../src/site.js';
@@ -13,7 +14,7 @@ const SETTINGS = {
   SELLER_NAME: 'Ada <Lovelace>',
   SUPPORT_EMAIL: 'help@shop.example',
 };
-const PAGES = ['/', '/privacy', '/terms', '/refunds', '/checkout'];
+const PAGES = ['/', '/pricing', '/privacy', '/terms', '/refunds', '/thank-you', '/checkout'];
 const CODES = SITE_LANGUAGES.map(({ code }) => code);
 const TRANSLATED = CODES.filter((code) => code !== 'en');
 
@@ -86,7 +87,8 @@ describe('translated website', () => {
         // One address for search engines, whatever the language.
         assert.ok(page.includes(`rel="canonical" href="https://shop.example${path}"`), where);
         assert.doesNotMatch(page, /\{\{|<\/?\d|<!-- (if|end|page|languages)|undefined/, `${where} has an empty place`);
-        assert.match(main(page), /Polar/, where);
+        // Nobody can pay on /checkout before they have signed in.
+        if (path !== '/checkout') assert.match(main(page), /Polar/, where);
         assert.doesNotMatch(page, /<script|gemini|openrouter|openai|deepseek|gpt-|flash-lite/i, where);
         const name = Object.entries(texts).find(([, text]) => text === 'Features')![0];
         assert.ok(page.includes(`>${translated[name]}</a>`), `${where} has no translated menu`);
@@ -106,12 +108,23 @@ describe('translated website', () => {
       const soon = Object.entries(texts).find(([, text]) => text.startsWith('Coming soon'))![0];
       for (const code of CODES) {
         const home = await (await shop.request('/', { headers: { 'Accept-Language': code } })).text();
-        assert.match(home, /\$4\.56/, code);
-        assert.match(home, /\$100/, code);
-        assert.match(home, /5[.,\s]?000/, code);
+        const pricing = await (await shop.request('/pricing', { headers: { 'Accept-Language': code } })).text();
+        for (const plan of SOLD_PLANS) {
+          const { name, price } = PLANS[plan];
+          for (const page of [home, pricing]) {
+            assert.ok(page.includes(name) && page.includes(`$${price}`), `${code} ${name}`);
+          }
+          assert.match(pricing, new RegExp(`href="/checkout\\?plan=${plan}"`), code);
+        }
+        for (const page of [home, pricing]) {
+          assert.match(page, /\b300\b/, code);
+          assert.match(page, /3[.,\s]?000/, code);
+        }
+        assert.match(pricing, /\$4\.56/, code);
         assert.equal(home.includes('href="https://store.example/x"'), address !== '', code);
         assert.equal(home.includes(readTexts(code)[soon]!), address === '', code);
         const terms = await (await shop.request('/terms', { headers: { 'Accept-Language': code } })).text();
+        assert.match(terms, /\$4\.56/, code);
         assert.match(terms, /Ada &#60;Lovelace&#62;/, code);
         assert.match(terms, /mailto:help@shop\.example/, code);
       }
@@ -119,8 +132,8 @@ describe('translated website', () => {
   });
 
   it('writes numbers like the language does', async () => {
-    assert.match(await (await open('/', 'de')).text(), /5\.000 KI/);
-    assert.match(await (await open('/', 'en')).text(), /5,000 AI/);
+    assert.match(await (await open('/pricing', 'de')).text(), /3\.000 Videos im Monat/);
+    assert.match(await (await open('/pricing', 'en')).text(), /3,000 videos a month/);
   });
 
   it('says on translated legal pages that the English version counts', async () => {
@@ -134,7 +147,7 @@ describe('translated website', () => {
     }
     const english = await (await open('/terms?lang=en', 'tr')).text();
     assert.match(english, /<html lang="en"/);
-    assert.match(english, /includes 5,000 AI actions/);
+    assert.match(english, /includes up to 3,000 videos/);
   });
 
   it('lets people pick a language and keeps it on the next pages, without a cookie or a script', async () => {
@@ -143,13 +156,19 @@ describe('translated website', () => {
     assert.match(text, /<html lang="ja"/);
     assert.equal(page.headers.get('Set-Cookie'), null);
     assert.match(text, /href="\/terms\?lang=ja"/);
-    assert.match(text, /href="\/\?lang=ja#pricing"/);
+    assert.match(text, /href="\/pricing\?lang=ja"/);
+    assert.match(text, /href="\/\?lang=ja#features"/);
     assert.match(text, /href="\/assets\/style\.css"/);
     for (const code of CODES) assert.ok(text.includes(`href="?lang=${code}"`), code);
     assert.equal(text.match(/aria-current="true"/g)?.length, 1);
     // A browser language needs no reminder in the links.
     assert.match(await (await open('/', 'ja')).text(), /href="\/terms"/);
     assert.match(await (await open('/terms?lang=nl', 'tr')).text(), /<html lang="tr"[\s\S]*href="\/terms"/);
+    // The plan somebody picked stays in the address, next to the language.
+    const pricing = await (await open('/pricing?lang=ja')).text();
+    assert.match(pricing, /href="\/checkout\?lang=ja&#38;plan=starter"/);
+    const checkout = await (await open('/checkout?plan=pro&lang=ja')).text();
+    assert.match(checkout, /href="\?plan=pro&#38;lang=tr" lang="tr"/);
   });
 
   it('keeps the choice when it sends people to the right address', async () => {
