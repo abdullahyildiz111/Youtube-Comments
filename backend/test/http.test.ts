@@ -26,7 +26,6 @@ describe('API', () => {
       summary: 'Fine.',
       commentCount: 1,
       usedComments: 1,
-      model: 'gemini-3.5-flash-lite',
     });
 
     const chat = await post(`${url}/chat`, { ...thread, question: 'Is it good?', history: [] });
@@ -248,9 +247,9 @@ describe('OpenRouter', () => {
     const url = await startRouter();
     const response = await post(`${url}/summarize`, thread);
     assert.equal(response.status, 200);
-    const reply = (await response.json()) as { summary: string; model: string };
+    const reply = (await response.json()) as { summary: string; model?: string };
     assert.equal(reply.summary, 'Fine.');
-    assert.equal(reply.model, 'openai/gpt-6-luna');
+    assert.equal(reply.model, undefined);
 
     const { key, body } = routerCalls[0]!;
     assert.equal(key, 'Bearer router');
