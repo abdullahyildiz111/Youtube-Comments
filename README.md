@@ -415,6 +415,29 @@ keeps answering at every address. Keep the `Accept` header out of what `/` retur
 many crawlers do not ask for HTML by name, and they should still see the website.
 The extension reads its settings from `/info`.
 
+## Languages
+
+The extension and the website speak English, Turkish, Spanish, Brazilian Portuguese,
+French, German, Italian, Russian, Arabic, Hindi, Indonesian, Japanese, Korean,
+Simplified Chinese and Vietnamese. Anything else gets English.
+
+**Extension.** The popup follows the language of the browser (`lib/ui-language.ts`). The
+language of the summaries and answers is a separate setting, picked in the popup. The
+texts are in `lib/ui-*.ts`, the name and description for the store in
+`public/_locales/`. The popup also has European Portuguese, Ukrainian, Polish, Dutch,
+Persian and Hebrew.
+
+**Website.** The server picks the language from the `Accept-Language` header
+(`backend/src/site-language.ts`). The links at the bottom of each page add `?lang=tr`,
+which wins over the browser and stays on while people move through the site. There is no
+cookie.
+
+The English pages in `backend/site/` are the source. `backend/site/i18n/en.json` gives
+each English text a name, and `tr.json` and the others hold the translation under the
+same name. After changing or adding an English text, update it in `en.json` and in every
+other language. Until then that text shows in English, and `npm test` names what is
+missing. The English version of the legal pages prevails, and the translated ones say so.
+
 ## Payments
 
 [Polar](https://polar.sh) sells the plans as merchant of record and handles the sales
