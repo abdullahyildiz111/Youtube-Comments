@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Поиск по всем комментариям и ответам к видео YouTube, ИИ-сводка мнений, вопросы к комментариям, экспорт в CSV и PDF."
+  },
+  "actionTitle": {
+    "message": "Открыть Comment Summary & Search"
   }
 }

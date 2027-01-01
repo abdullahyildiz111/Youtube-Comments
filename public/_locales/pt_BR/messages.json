@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Pesquise todos os comentários e respostas de um vídeo do YouTube, resuma com IA, faça perguntas e exporte para CSV ou PDF."
+  },
+  "actionTitle": {
+    "message": "Abrir o Comment Summary & Search"
   }
 }

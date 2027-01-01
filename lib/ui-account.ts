@@ -236,7 +236,7 @@ export const UI_ACCOUNT: Record<string, Partial<UiCopy>> = {
     cancelFailed: '无法取消你的订阅，因此没有删除任何内容。请稍后再试。',
   },
   ja: {
-    privacyNote: 'このため、コメントは当社のサーバーと AI サービスに送られます。保存はしません。',
+    privacyNote: '要約のため、コメントは当社のサーバーと AI サービスに送られます。保存はしません。',
     aiUnavailable: 'AI サービスは現在利用できません。しばらくしてからもう一度お試しください。',
     aiBusy: 'AI サービスが混み合っています。少し待ってからもう一度お試しください。',
     dailyQuota: '本日の AI 利用上限に達しました。明日もう一度お試しください。',

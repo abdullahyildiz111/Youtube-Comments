@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Durchsuche alle Kommentare und Antworten eines YouTube-Videos, lass sie von KI zusammenfassen, stell Fragen, exportiere als CSV/PDF."
+  },
+  "actionTitle": {
+    "message": "Comment Summary & Search öffnen"
   }
 }

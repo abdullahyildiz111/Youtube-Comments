@@ -52,13 +52,13 @@ export function resetNote(status: AccountStatus, copy: UiCopy, language: string)
 }
 
 function SignedOutPanel({ signIn }: { signIn: SignInProps }) {
-  const { copy } = useUiText();
+  const { language, copy } = useUiText();
   return (
     <>
       <h2>{copy.signInTitle}</h2>
       <dl className="account-offer">
         <div>
-          <dt>{FREE_VIDEOS}</dt>
+          <dt>{FREE_VIDEOS.toLocaleString(language)}</dt>
           <dd>{copy.videosMonthly}</dd>
         </div>
       </dl>

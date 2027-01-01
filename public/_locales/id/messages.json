@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Cari di semua komentar dan balasan video YouTube, dapatkan ringkasan AI, ajukan pertanyaan, dan ekspor ke CSV atau PDF."
+  },
+  "actionTitle": {
+    "message": "Buka Comment Summary & Search"
   }
 }

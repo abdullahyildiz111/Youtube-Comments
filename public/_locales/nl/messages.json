@@ -4,5 +4,8 @@
   },
   "description": {
     "message": "Doorzoek alle reacties en antwoorden bij een YouTube-video, krijg een AI-samenvatting, stel vragen en exporteer naar CSV of PDF."
+  },
+  "actionTitle": {
+    "message": "Comment Summary & Search openen"
   }
 }

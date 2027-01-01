@@ -1,9 +1,11 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import { UI_ACCOUNT } from '@/lib/ui-account';
+import { UI_BRAZILIAN } from '@/lib/ui-brazilian';
 import { UI_CHROME } from '@/lib/ui-chrome';
+import { ENGLISH_EXTRA, UI_EXTRA, type ExtraCopy } from '@/lib/ui-extra';
 import { UI_PACKS } from '@/lib/ui-translations';
 
-export interface UiCopy {
+export interface UiCopy extends ExtraCopy {
   autoLabel: string;
   autoTitle: string;
   autoLoadTitle: string;
@@ -108,13 +110,8 @@ export interface UiCopy {
   loadCommentsThenAsk: string;
   aiUnavailable: string;
   dailyQuota: string;
-  commentsTooLarge: string;
   cloudTooSlow: string;
   backendUnreachable: string;
-  bodyTooLarge: string;
-  invalidJson: string;
-  notFound: string;
-  unauthorized: string;
   tooManyRequests: string;
   aiBusy: string;
   aiTimeout: string;
@@ -157,6 +154,7 @@ export interface UiCopy {
 }
 
 const EN: UiCopy = {
+  ...ENGLISH_EXTRA,
   autoLabel: 'Auto',
   autoTitle: 'Fetch and summarize comments when a video opens',
   autoLoadTitle: 'Load all comments when a video opens, so you can search them',
@@ -272,14 +270,9 @@ const EN: UiCopy = {
   loadCommentsThenAsk: 'Load comments first, then ask a question.',
   aiUnavailable: 'The AI service is not available right now. Please try again later.',
   dailyQuota: 'The AI limit for today has been reached. Please try again tomorrow.',
-  commentsTooLarge: 'The captured comments are too large for one summary request.',
   cloudTooSlow: 'The cloud AI took too long to respond. Please try again.',
   backendUnreachable:
     'Our server could not be reached. Check your internet connection and try again.',
-  bodyTooLarge: 'Request body is too large.',
-  invalidJson: 'Request body must be valid JSON.',
-  notFound: 'Not found.',
-  unauthorized: 'Unauthorized.',
   tooManyRequests: 'Too many summary requests. Please wait a minute.',
   aiBusy: 'The AI service is busy. Please try again shortly.',
   aiTimeout: 'The AI service took too long to respond.',
@@ -361,11 +354,33 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
     'fairUseLimit',
   [EN.paymentsUnavailable]: 'paymentsUnavailable',
   [EN.cancelFailed]: 'cancelFailed',
+  'The AI service could not create a summary.': 'couldNotSummarize',
+  'The AI service could not answer that question.': 'couldNotAsk',
+  'The AI service returned an error.': 'aiUnavailable',
+  'The AI service returned an invalid response.': 'aiUnavailable',
+  'The summary backend URL is not configured.': 'aiUnavailable',
+  // From the page, see lib/innertube-comments.ts.
+  'The YouTube tab could not load the next comment page.': 'couldNotLoadThread',
+  'Failed to load comments from YouTube.': 'couldNotLoadThread',
+  'YouTube sent an empty answer for a reply thread.': 'couldNotLoadThread',
+  'Missing continuation.': 'couldNotLoadThread',
+  'YouTube client data is not ready. Refresh the video page.': 'refreshThenLoad',
+  'Refresh the YouTube tab after updating the extension, then try again.': 'refreshThenLoad',
+  'Could not find YouTube comment data. Refresh the video page, then try again.': 'refreshThenLoad',
+  [EN.youtubeRateLimited]: 'youtubeRateLimited',
 };
 
 export function localizeMessage(message: string, copy: UiCopy): string {
-  const key = KNOWN_MESSAGES[message.trim()];
+  const text = message.trim();
+  const key = /^YouTube returned \d+ while loading comments\.$/.test(text)
+    ? 'couldNotLoadThread'
+    : KNOWN_MESSAGES[text];
   return key ? copy[key] : message;
+}
+
+/** The name on a comment. The page has none for some, which it says in English. */
+export function authorName(author: string, copy: UiCopy): string {
+  return !author || author === EN.unknownAuthor ? copy.unknownAuthor : author;
 }
 
 export function fill(template: string, values: Record<string, string | number>): string {
@@ -385,14 +400,6 @@ export function languageName(code: string, inLanguage: string): string {
   }
 }
 
-const LANGUAGE_ALIASES: Record<string, string> = {
-  'zh-Hans': 'zh',
-  'zh-Hant': 'zh',
-  'pt-BR': 'pt',
-  nb: 'no',
-  nn: 'no',
-};
-
 const SEARCH_COPY: Record<string, Pick<UiCopy, 'searchPlaceholder' | 'searchEmpty' | 'searching' | 'searchMatches'>> = {
   tr: {
     searchPlaceholder: 'Yorumlarda ara',
@@ -404,7 +411,7 @@ const SEARCH_COPY: Record<string, Pick<UiCopy, 'searchPlaceholder' | 'searchEmpt
     searchPlaceholder: 'ابحث في التعليقات',
     searchEmpty: 'لا توجد تعليقات مطابقة',
     searching: 'جارٍ البحث…',
-    searchMatches: '{count} نتيجة',
+    searchMatches: 'النتائج: {count}',
   },
   de: {
     searchPlaceholder: 'Kommentare durchsuchen',
@@ -428,7 +435,7 @@ const SEARCH_COPY: Record<string, Pick<UiCopy, 'searchPlaceholder' | 'searchEmpt
     searchPlaceholder: 'Искать в комментариях',
     searchEmpty: 'Нет совпадений',
     searching: 'Поиск…',
-    searchMatches: '{count} совпадений',
+    searchMatches: 'Совпадений: {count}',
   },
   zh: {
     searchPlaceholder: '搜索评论',
@@ -517,23 +524,22 @@ export function textDirection(language: string): 'rtl' | 'ltr' {
   return RIGHT_TO_LEFT.includes(language.split('-')[0] ?? '') ? 'rtl' : 'ltr';
 }
 
+/** Every language the interface is in, without the region. */
+export const UI_LANGUAGES: readonly string[] = ['en', ...Object.keys(UI_ACCOUNT)];
+
+/** The texts for a language tag such as "de-AT", or the English ones if there are none. */
 export function uiText(language: string): UiCopy {
-  const alias = LANGUAGE_ALIASES[language];
   const base = language.split('-')[0] ?? language;
-  const pack = UI_PACKS[language] ?? (alias ? UI_PACKS[alias] : undefined) ?? UI_PACKS[base];
-  const chrome =
-    UI_CHROME[language] ?? (alias ? UI_CHROME[alias] : undefined) ?? UI_CHROME[base];
-  const account =
-    UI_ACCOUNT[language] ?? (alias ? UI_ACCOUNT[alias] : undefined) ?? UI_ACCOUNT[base];
-  const search =
-    SEARCH_COPY[language] ??
-    (alias ? SEARCH_COPY[alias] : undefined) ??
-    SEARCH_COPY[base];
-  if (!pack && !chrome && !search && !account) return EN;
-  const copy = { ...EN, ...pack, ...chrome, ...search, ...account };
-  // Older translations still mention a fixed comment cap in this sentence.
-  if (copy.summarizeIntro.includes('{count}')) copy.summarizeIntro = EN.summarizeIntro;
-  return copy;
+  if (base === 'en' || !UI_LANGUAGES.includes(base)) return EN;
+  return {
+    ...EN,
+    ...UI_PACKS[base],
+    ...UI_CHROME[base],
+    ...SEARCH_COPY[base],
+    ...UI_ACCOUNT[base],
+    ...UI_EXTRA[base],
+    ...(/^pt(-BR)?$/.test(language) ? UI_BRAZILIAN : {}),
+  };
 }
 
 const UiTextContext = createContext({ language: 'en', copy: EN });
