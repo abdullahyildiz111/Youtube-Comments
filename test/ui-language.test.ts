@@ -131,6 +131,29 @@ describe('the texts', () => {
     }
   });
 
+  it('keep the names of the plans, and are quoted word for word on the website', () => {
+    const website = (language: string) =>
+      JSON.parse(
+        readFileSync(new URL(`../backend/site/i18n/${language}.json`, import.meta.url), 'utf8'),
+      ) as Record<string, string>;
+    const quotable = Object.entries(website('en'));
+    for (const language of TARGETS) {
+      const copy = uiText(language);
+      expect(copy.exportLocked, language).toMatch(/Pro/);
+      expect(copy.unlimitedPlan, language).toMatch(/Unlimited/);
+      const texts = website(language);
+      for (const key of ['upgrade', 'changePlan', 'manageSubscription'] as const) {
+        const quoting = quotable.filter(([, text]) => text.includes(`“${english[key]}”`));
+        expect(quoting.length, key).toBeGreaterThan(0);
+        for (const [name] of quoting) {
+          expect(texts[name], `${language} ${name}`).toMatch(
+            new RegExp(`[“„«「‘]\\s?${copy[key]}\\s?[”“»」’]`),
+          );
+        }
+      }
+    }
+  });
+
   it('cover the errors of the page and the server', () => {
     const messages = [
       'YouTube returned 403 while loading comments.',

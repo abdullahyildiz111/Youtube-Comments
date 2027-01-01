@@ -34,7 +34,7 @@ export function ChatPanel({
   onSend,
   onClear,
 }: ChatPanelProps) {
-  const { copy } = useUiText();
+  const { language, copy } = useUiText();
   const suggestions = [
     copy.suggestionSentiment,
     copy.suggestionComplaints,
@@ -96,7 +96,7 @@ export function ChatPanel({
 
       {signIn ? (
         <>
-          <p>{fill(copy.signInForVideos, { limit: FREE_VIDEOS })}</p>
+          <p>{fill(copy.signInForVideos, { limit: FREE_VIDEOS.toLocaleString(language) })}</p>
           <GoogleSignIn {...signIn} />
         </>
       ) : (

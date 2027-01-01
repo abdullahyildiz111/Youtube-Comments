@@ -2164,7 +2164,7 @@ function App() {
                     <>
                       <p>
                         <strong>{copy.guestUsedUp}</strong>{' '}
-                        {fill(copy.signInForVideos, { limit: FREE_VIDEOS })}
+                        {fill(copy.signInForVideos, { limit: FREE_VIDEOS.toLocaleString(uiLanguage) })}
                       </p>
                       <GoogleSignIn {...signIn} />
                     </>
