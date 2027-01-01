@@ -12,7 +12,7 @@ export interface Estimate {
 export interface AllowanceSources {
   /** What the whole service may spend. */
   budget: MonthlyBudget;
-  /** What the person who asked may cost, if their plan has a limit for that. */
+  /** What the person who asked may cost, if they have an account. */
   accountBudget?: MonthlyBudget;
   dailyCalls: UsageCounter;
   /** The owner's account: costs are still counted, but no limit stops it. */

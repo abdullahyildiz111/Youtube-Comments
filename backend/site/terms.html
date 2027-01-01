@@ -1,6 +1,6 @@
 <article class="legal">
   <h1>Terms of service</h1>
-  <p class="note">Last updated: 30 December 2026</p>
+  <p class="note">Last updated: 1 January 2027</p>
   <p>
     These terms are an agreement between you and {{seller}}, based in Türkiye (“we”), about the
     Comment Summary &amp; Search browser extension, its server and this website. By using them, you accept these
@@ -9,8 +9,8 @@
 
   <h2>1. What the extension does</h2>
   <p>
-    It loads the public comments of the YouTube video you have open and lets you read, sort, search and
-    export them. An AI can summarize the comments and, if you sign in, answer questions about them.
+    It loads the public comments of the YouTube video you have open and lets you read, sort and search
+    them and, with some plans, export them. An AI can summarize the comments and, if you sign in, answer questions about them.
     Comment Summary &amp; Search is an independent product. It is not made, endorsed or sponsored by YouTube or Google.
   </p>
 
@@ -22,42 +22,60 @@
     your account in the extension at any time.
   </p>
 
-  <h2>3. Free and paid plan</h2>
+  <h2 id="plans">3. Plans and limits</h2>
   <ul>
     <li>
       Without an account you get {{guestSummaries}} summaries, once. They are a trial: we may limit them per
       internet connection, or pause them when our server is busy.
     </li>
-    <li>The free plan includes {{freeSummaries}} summaries and {{freeQuestions}} questions per calendar month.</li>
+    <li>With an account, the Free plan includes summaries of up to {{freeVideos}} videos per calendar month.</li>
+    <li>Starter costs {{starterPrice}} a month and includes up to {{starterVideos}} videos per calendar month.</li>
     <li>
-      The paid plan costs {{price}} a month and includes {{paidActions}} AI actions per calendar month.
-      Each summary and each question is one action, automatic summaries included.
+      Pro costs {{proPrice}} a month and includes up to {{proVideos}} videos per calendar month, and exporting
+      comments.
     </li>
     <li>
-      To keep the service running for everyone, the AI may also cost us at most {{paidAiCost}} per calendar
-      month for one paid account. Long comment sections cost more than short ones. You are never charged
-      for this. At the limit, the AI stops for that account until the next month.
+      Unlimited costs {{unlimitedPrice}} a month, has no monthly number of videos, and includes exporting
+      comments.
     </li>
-    <li>Unused actions do not carry over. All limits start again on the first day of each month (UTC).</li>
+    <li>
+      A video counts once per calendar month, however often you summarize it again. Automatic summaries
+      count too. Unused videos do not carry over, and the count starts again on the first day of each month
+      (UTC).
+    </li>
+    <li id="fair-use">
+      All plans, Unlimited too, are for one person using the extension in a normal way. To keep the service
+      running for everyone, we may pause the AI until the next month for an account that uses far more of it
+      than that. You are never charged extra.
+    </li>
+    <li>
+      If you bought our earlier paid plan for {{earlierPrice}} a month, you keep it at that price for as long
+      as the subscription runs. It includes what Pro includes.
+    </li>
     <li>The price at checkout applies. It may include or add the sales tax of your country.</li>
   </ul>
 
   <h2>4. Payment, renewal and cancelling</h2>
   <p>
-    You buy the paid plan from Polar (Polar Software, Inc., USA), our reseller and the merchant of record
+    You buy a paid plan from Polar (Polar Software, Inc., USA), our reseller and the merchant of record
     for all our orders. Polar takes the payment, handles the sales tax, sends the receipts and pays
     refunds. Its <a href="https://polar.sh/legal/checkout-buyer-terms">buyer terms</a> also apply to your
     purchase.
   </p>
   <p>
-    The paid plan renews every month, and you are charged each time, until you cancel. You can cancel at
+    Paid plans renew every month, and you are charged each time, until you cancel. You can cancel at
     any time in the extension under “Manage subscription”. The plan then stays on until the end of the
     month you paid for. The <a href="/refunds">refund policy</a> explains how to get money back. If the
     price goes up, we tell you before it applies to you, so you can cancel first. If you delete your
     account, the subscription ends immediately.
   </p>
   <p>
-    If a renewal payment fails, Polar emails you and tries again for about three weeks. The paid plan stays
+    You can change your plan at any time with “Change plan” in the extension. A bigger plan starts right
+    away, and you are charged the difference for the rest of the month you already paid for. A smaller
+    one starts when that month ends.
+  </p>
+  <p>
+    If a renewal payment fails, Polar emails you and tries again for about three weeks. Your plan stays
     on for the first three days, then pauses until the payment goes through. If it never does, the
     subscription ends. You can change your card under “Manage subscription”.
   </p>

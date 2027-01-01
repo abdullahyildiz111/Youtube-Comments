@@ -34,6 +34,21 @@ export function findCachedSummary(
   );
 }
 
+/**
+ * Whether this browser got a summary of the video this month (UTC), in any language.
+ * The video is then counted already, and another summary of it takes no more room.
+ */
+export function wasSummarizedThisMonth(
+  cache: Record<string, SavedSummary>,
+  videoId: string,
+  now = Date.now(),
+): boolean {
+  const month = new Date(now).toISOString().slice(0, 7);
+  return Object.values(cache).some(
+    (entry) => entry.videoId === videoId && entry.generatedAt.startsWith(month),
+  );
+}
+
 export function loadedCommentsAt(summary: SavedSummary): number {
   return summary.loadedComments ?? summary.commentCount;
 }

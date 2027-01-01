@@ -122,31 +122,31 @@ export interface UiCopy {
   guestLeft: string;
   guestUsedUp: string;
   signInTitle: string;
-  summariesMonthly: string;
-  questionsMonthly: string;
-  signInForAi: string;
+  videosMonthly: string;
+  signInForVideos: string;
   signInRequired: string;
   signInWithGoogle: string;
   /** One row below the button, so it has to be short. Links are written as [text](/page), see LinkedText. */
   agreeTerms: string;
   signOut: string;
   freePlan: string;
-  paidPlan: string;
+  namedPlan: string;
   unlimitedPlan: string;
-  usedSummaries: string;
-  usedQuestions: string;
-  usedActions: string;
+  videosThisMonth: string;
+  videosWithoutLimit: string;
+  oneVideoWithoutLimit: string;
   resetsOn: string;
-  allSummariesUsed: string;
-  allQuestionsUsed: string;
-  allActionsUsed: string;
+  allVideosUsed: string;
   monthlyBudget: string;
-  costLimit: string;
+  fairUseLimit: string;
   accountsUnavailable: string;
   signInFailed: string;
   signInNotReady: string;
   upgrade: string;
-  upgradeHint: string;
+  upgradeOffer: string;
+  changePlan: string;
+  seePlans: string;
+  exportLocked: string;
   manageSubscription: string;
   paymentsUnavailable: string;
   deleteAccount: string;
@@ -287,30 +287,32 @@ const EN: UiCopy = {
   guestLeft: '{left} of {limit} free summaries left. No sign-in needed.',
   guestUsedUp: 'You have used your free summaries.',
   signInTitle: 'Free with a Google account',
-  summariesMonthly: 'AI summaries every month',
-  questionsMonthly: 'questions every month',
-  signInForAi: 'Sign in to get 3 AI summaries and 5 questions free every month.',
-  signInRequired: 'Sign in to use AI summaries and questions.',
+  videosMonthly: 'videos summarized every month',
+  signInForVideos: 'Sign in to summarize {limit} videos free every month.',
+  signInRequired: 'Sign in to use the AI features.',
   signInWithGoogle: 'Sign in with Google',
   agreeTerms: 'I agree to the [Terms](/terms) and [Privacy Policy](/privacy)',
   signOut: 'Sign out',
   freePlan: 'Free plan',
-  paidPlan: 'Paid plan',
+  namedPlan: '{name} plan',
   unlimitedPlan: 'Unlimited plan',
-  usedSummaries: '{used} of {limit} summaries used',
-  usedQuestions: '{used} of {limit} questions used',
-  usedActions: '{used} of {limit} AI actions used',
+  videosThisMonth: '{used} / {limit} videos this month',
+  videosWithoutLimit: '{used} videos this month',
+  oneVideoWithoutLimit: '1 video this month',
   resetsOn: 'Starts again on {date}',
-  allSummariesUsed: 'You have used all your free summaries for this month.',
-  allQuestionsUsed: 'You have used all your free questions for this month.',
-  allActionsUsed: 'You have used all your AI actions for this month.',
+  allVideosUsed: 'You have used all your videos for this month.',
   monthlyBudget: 'The AI service has reached its limit for this month. Please try again later.',
-  costLimit: 'You have reached the AI cost limit of your plan for this month. It resets next month.',
+  fairUseLimit:
+    'You have reached the fair-use limit of your plan for this month. It resets next month.',
   accountsUnavailable: 'Accounts are unavailable right now. Please try again shortly.',
   signInFailed: 'Sign-in failed. Please try again.',
   signInNotReady: 'Sign-in is not set up yet.',
   upgrade: 'Upgrade',
-  upgradeHint: 'The paid plan has {limit} AI actions a month and automatic summaries.',
+  upgradeOffer:
+    'Summarize more videos every month, automatically when you open them. Pro and Unlimited also export comments.',
+  changePlan: 'Change plan',
+  seePlans: 'See plans',
+  exportLocked: 'Exporting comments is part of the Pro and Unlimited plans.',
   manageSubscription: 'Manage subscription',
   paymentsUnavailable: 'Payments are unavailable right now. Please try again shortly.',
   deleteAccount: 'Delete account',
@@ -345,15 +347,18 @@ const KNOWN_MESSAGES: Record<string, keyof UiCopy> = {
   [EN.aiBusy]: 'aiBusy',
   'The free AI service is busy. Please try again shortly.': 'aiBusy',
   'The AI service took too long to respond.': 'aiTimeout',
+  [EN.signInRequired]: 'signInRequired',
   'Sign in to use AI summaries and questions.': 'signInRequired',
-  'You have used all your free summaries for this month.': 'allSummariesUsed',
-  'You have used all your free questions for this month.': 'allQuestionsUsed',
-  'You have used all your AI actions for this month.': 'allActionsUsed',
+  [EN.allVideosUsed]: 'allVideosUsed',
+  'You have used all your free summaries for this month.': 'allVideosUsed',
+  'You have used all your AI actions for this month.': 'allVideosUsed',
   'The AI service has reached its limit for this month. Please try again later.': 'monthlyBudget',
   'Accounts are unavailable right now. Please try again shortly.': 'accountsUnavailable',
   'Sign-in failed. Please try again.': 'signInFailed',
   'Sign-in is not set up yet.': 'signInNotReady',
-  [EN.costLimit]: 'costLimit',
+  [EN.fairUseLimit]: 'fairUseLimit',
+  'You have reached the AI cost limit of your plan for this month. It resets next month.':
+    'fairUseLimit',
   [EN.paymentsUnavailable]: 'paymentsUnavailable',
   [EN.cancelFailed]: 'cancelFailed',
 };

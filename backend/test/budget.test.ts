@@ -5,23 +5,34 @@ import { Allowance } from '../src/allowance.js';
 import { AccountBudgets, MonthlyBudget, reserveInAll, type SpendStore } from '../src/budget.js';
 import { AiError } from '../src/errors.js';
 import { UsageCounter } from '../src/limits.js';
-import { FREE_LIMITS, isAllowed, monthKey, nextMonth } from '../src/plans.js';
+import { PLANS, isSoldPlan, monthKey, nextMonth, videoCode } from '../src/plans.js';
 
 const overBudget = (error: unknown) => error instanceof AiError && error.code === 'MONTHLY_BUDGET';
 
 describe('plans', () => {
-  it('limits summaries and questions separately on the free plan', () => {
-    assert.deepEqual(FREE_LIMITS, { summaries: 3, questions: 5 });
-    assert.equal(isAllowed(FREE_LIMITS, { summaries: 2, questions: 5 }, 'summary'), true);
-    assert.equal(isAllowed(FREE_LIMITS, { summaries: 3, questions: 0 }, 'summary'), false);
-    assert.equal(isAllowed(FREE_LIMITS, { summaries: 3, questions: 4 }, 'question'), true);
-    assert.equal(isAllowed(FREE_LIMITS, { summaries: 0, questions: 5 }, 'question'), false);
+  it('have the videos, prices and exports that are on the website', () => {
+    const plans = Object.entries(PLANS).map(([id, { price, videos, canExport }]) => [id, price, videos, canExport]);
+    assert.deepEqual(plans, [
+      ['free', 0, 5, false],
+      ['starter', 5, 300, false],
+      ['pro', 15, 3_000, true],
+      ['unlimited', 75, null, true],
+      ['legacy', 7.99, 3_000, true],
+    ]);
+    assert.deepEqual(['starter', 'pro', 'unlimited'].map(isSoldPlan), [true, true, true]);
+    assert.deepEqual(['free', 'legacy', 'toString', '', null].map(isSoldPlan), Array(5).fill(false));
   });
 
-  it('limits both together on the paid plan', () => {
-    const paid = { total: 5_000 };
-    assert.equal(isAllowed(paid, { summaries: 4_000, questions: 999 }, 'question'), true);
-    assert.equal(isAllowed(paid, { summaries: 4_000, questions: 1_000 }, 'summary'), false);
+  it('count a video by a code that is the same only for the same person, month and video', () => {
+    const code = videoCode('ada', '2027-01', 'dQw4w9WgXcQ');
+    assert.equal(code, videoCode('ada', '2027-01', 'dQw4w9WgXcQ'));
+    assert.match(code, /^[\w-]{12}$/);
+    const others = [
+      videoCode('bob', '2027-01', 'dQw4w9WgXcQ'),
+      videoCode('ada', '2027-02', 'dQw4w9WgXcQ'),
+      videoCode('ada', '2027-01', 'dQw4w9WgXcR'),
+    ];
+    assert.equal(new Set([code, ...others]).size, 4);
   });
 
   it('starts again on the first of the month, also after December', () => {
@@ -135,11 +146,13 @@ describe('account budgets', () => {
   /** Keeps what every account has cost, like the database does. */
   const memory = () => {
     const spent = new Map<string, number>();
-    const budgets = (limit: number) =>
-      new AccountBudgets(limit, (id) => ({
+    const budgets = (limit: number) => {
+      const all = new AccountBudgets((id) => ({
         load: async (month) => spent.get(`${id} ${month}`) ?? 0,
         save: async (month, microUsd) => void spent.set(`${id} ${month}`, microUsd),
       }));
+      return { of: (id: string, own = limit) => all.of(id, own) };
+    };
     return { spent, budgets };
   };
 
@@ -157,6 +170,16 @@ describe('account budgets', () => {
     const after = budgets(100);
     await assert.rejects(after.of('ada').reserve(51), isError('ACCOUNT_BUDGET'));
     await after.of('ada').reserve(50);
+  });
+
+  it('follow the plan of the person, and keep what was spent', async () => {
+    const all = memory().budgets(100);
+    const reservation = await all.of('ada').reserve(100);
+    (await reservation.take(100))(90);
+    reservation.release();
+    await assert.rejects(all.of('ada').reserve(20), isError('ACCOUNT_BUDGET'));
+    await all.of('ada', 300).reserve(210);
+    await assert.rejects(all.of('ada', 100).reserve(1), isError('ACCOUNT_BUDGET'));
   });
 
   it('are filled together with the budget of the service, or not at all', async () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app.js';
+import { CheckoutLinks } from '../src/checkout.js';
 import { missingPolarSettings, readConfig, type AppConfig } from '../src/config.js';
 import { Polar } from '../src/polar.js';
 import {
@@ -9,6 +10,7 @@ import {
   FakePocketBase,
   FakePolar,
   PRODUCT,
+  PRODUCTS,
   fromNow,
   minute,
   sign,
@@ -30,7 +32,7 @@ describe('the signature of a message', () => {
     signature: 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=',
   };
   const signedWith = (webhookSecret: string) =>
-    new Polar({ accessToken: '', apiBase: '', productId: PRODUCT, webhookSecret });
+    new Polar({ accessToken: '', apiBase: '', products: PRODUCTS, webhookSecret });
   const polar = signedWith(secret);
 
   it('is right for the example of the standard, also next to another one', () => {
@@ -79,7 +81,7 @@ describe('the signature of a message', () => {
   });
 });
 
-describe('selling the paid plan with Polar', () => {
+describe('selling the plans with Polar', () => {
   const pb = new FakePocketBase();
   const polar = new FakePolar();
   const logError = console.error;
@@ -110,19 +112,36 @@ describe('selling the paid plan with Polar', () => {
       ...polar.settings,
       ...overrides,
     });
-    const call = async (method: string, path: string, token = '') => {
+    const call = async (method: string, path: string, token = '', body?: object) => {
       const response = await app.request(path, {
         method,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: body && JSON.stringify(body),
       });
       return { status: response.status, body: (await response.json()) as any };
     };
     const receive = async (body: string, headers: Record<string, string>) =>
       (await app.request('/billing/webhook', { method: 'POST', headers, body })).status;
+    /** What a page of the website answers, and where it leads. */
+    const visit = async (path: string, form?: Record<string, string>) => {
+      const response = await app.request(path, {
+        method: form ? 'POST' : 'GET',
+        body: form && new URLSearchParams(form),
+      });
+      const { status, headers } = response;
+      return { status, headers, text: await response.text(), to: headers.get('Location') };
+    };
     return {
       call,
       receive,
+      visit,
       press: (path: string, user = ADA) => call('POST', path, user),
+      buy: (plan: string, user = ADA) => call('POST', '/billing/checkout', user, { plan }),
+      /** The ticket the extension gets for the page where people choose. */
+      ticket: async (user = ADA) => {
+        const { url } = (await call('POST', '/billing/checkout', user)).body;
+        return new URL(url).searchParams.get('ticket')!;
+      },
       /** Sends properly signed news, about Ada unless it says otherwise. */
       report: (news: News = {}, id?: string) => {
         const body = JSON.stringify(subscriptionEvent({ user: ADA, ...news }));
@@ -133,14 +152,15 @@ describe('selling the paid plan with Polar', () => {
         const { account } = (await call('GET', '/account', user)).body;
         return `${account.plan} ${account.billing}`;
       },
+      planId: async (user = ADA) => (await call('GET', '/account', user)).body.account.planId,
     };
   }
   const stored = (user = ADA) => [...pb.table('subscriptions').values()].filter((row) => row.user === user);
 
   describe('checkout', () => {
     it('opens for the person who is signed in, under their own ID and address', async () => {
-      const { press } = api();
-      const { status, body } = await press('/billing/checkout');
+      const { buy } = api();
+      const { status, body } = await buy('starter');
       assert.equal(status, 200);
       assert.equal(body.url, 'https://polar.sh/checkout/polar_c_test');
       assert.deepEqual(polar.calls, [
@@ -149,20 +169,33 @@ describe('selling the paid plan with Polar', () => {
         {
           call: 'POST /v1/checkouts/',
           body: {
-            products: [PRODUCT],
+            products: [PRODUCTS.starter],
             external_customer_id: ADA,
             metadata: { user_id: ADA },
-            success_url: 'https://shop.example/checkout',
+            success_url: 'https://shop.example/thank-you',
             return_url: 'https://shop.example',
           },
         },
       ]);
 
       // The customer is made only once, also by an impatient person.
-      await press('/billing/checkout');
-      await Promise.all([press('/billing/checkout', BOB), press('/billing/checkout', BOB)]);
+      await buy('pro');
+      await Promise.all([buy('pro', BOB), buy('unlimited', BOB)]);
       assert.deepEqual(polar.customers.map(({ external_id }) => external_id), [ADA, BOB]);
-      assert.equal(polar.log.filter((call) => call === 'POST /v1/checkouts/').length, 4);
+      assert.deepEqual(
+        polar.calls.flatMap(({ body }) => body.products ?? []).sort(),
+        [PRODUCTS.starter, PRODUCTS.pro, PRODUCTS.pro, PRODUCTS.unlimited],
+      );
+    });
+
+    it('lets people choose on the website when no plan is named', async () => {
+      const { press, call } = api();
+      const { url } = (await press('/billing/checkout')).body;
+      assert.match(url, /^https:\/\/shop\.example\/checkout\?ticket=[\w.%-]+$/);
+      for (const plan of ['free', 'legacy', 'enterprise', '', 7]) {
+        assert.equal((await call('POST', '/billing/checkout', ADA, { plan })).status, 400, String(plan));
+      }
+      assert.deepEqual(polar.log, []);
     });
 
     it('needs a sign-in, and nobody can name another person', async () => {
@@ -173,13 +206,13 @@ describe('selling the paid plan with Polar', () => {
     });
 
     it('takes over a customer with the same address only if it is nobody else yet', async () => {
-      const { press } = api();
+      const { buy } = api();
       polar.customers.push({ id: 'by-hand', email: 'ada@example.com', external_id: null });
-      assert.equal((await press('/billing/checkout')).status, 200);
+      assert.equal((await buy('pro')).status, 200);
       assert.deepEqual(polar.customers, [{ id: 'by-hand', email: 'ada@example.com', external_id: ADA }]);
 
       polar.customers.push({ id: 'other', email: 'bob@example.com', external_id: 'somebody-else' });
-      const refused = await press('/billing/checkout', BOB);
+      const refused = await buy('pro', BOB);
       assert.equal(refused.status, 502);
       assert.match(refused.body.error, /Payments are unavailable/);
       assert.equal(polar.log.filter((call) => call === 'POST /v1/checkouts/').length, 1);
@@ -187,11 +220,11 @@ describe('selling the paid plan with Polar', () => {
     });
 
     it('says so when Polar has a problem', async () => {
-      const { press, plan } = api();
+      const { buy, plan } = api();
       polar.failing = ['POST /v1/checkouts'];
-      assert.equal((await press('/billing/checkout')).status, 502);
+      assert.equal((await buy('pro')).status, 502);
       const unreachable = api({ polarApiBase: 'http://127.0.0.1:1' });
-      assert.equal((await unreachable.press('/billing/checkout')).status, 502);
+      assert.equal((await unreachable.buy('pro')).status, 502);
       assert.equal(await plan(), 'free buy');
     });
   });
@@ -372,14 +405,14 @@ describe('selling the paid plan with Polar', () => {
     });
 
     it('stops at once when the subscription is revoked, and can be bought again', async () => {
-      const { report, plan, press } = api();
+      const { report, plan, buy } = api();
       for (const status of ['canceled', 'unpaid', 'incomplete_expired']) {
         pb.table('subscriptions').clear();
         await report();
         await report({ minute: 1, type: 'subscription.revoked', status });
         assert.equal(await plan(), 'free buy', status);
       }
-      await press('/billing/checkout');
+      await buy('pro');
       assert.equal(polar.log.at(-1), 'POST /v1/checkouts/');
       await report({ id: 'second', created: 5, minute: 5 });
       assert.equal(await plan(), 'paid manage');
@@ -414,10 +447,225 @@ describe('selling the paid plan with Polar', () => {
     });
   });
 
+  describe('which plan it is', () => {
+    const product = (plan: keyof typeof PRODUCTS) => ({ product_id: PRODUCTS[plan] });
+
+    it('follows from the product', async () => {
+      const { report, call } = api();
+      const expected = {
+        starter: ['Starter', 300, false],
+        pro: ['Pro', 3_000, true],
+        unlimited: ['Unlimited', null, true],
+        legacy: ['Pro', 3_000, true],
+      };
+      for (const [plan, [name, videoLimit, canExport]] of Object.entries(expected)) {
+        pb.table('subscriptions').clear();
+        await report({ data: product(plan as keyof typeof PRODUCTS) });
+        assert.equal(stored()[0]!.plan, plan);
+        const { account } = (await call('GET', '/account', ADA)).body;
+        assert.deepEqual(
+          [account.planId, account.planName, account.videoLimit, account.canExport, account.plan],
+          [plan, name, videoLimit, canExport, 'paid'],
+        );
+      }
+    });
+
+    it('is the earlier one for a subscription from before there were several', async () => {
+      const { report, planId } = api();
+      await report();
+      delete stored()[0]!.plan;
+      assert.equal(await planId(), 'legacy');
+      stored()[0]!.plan = '';
+      assert.equal(await planId(), 'legacy');
+    });
+
+    it('changes with the product of the same subscription, in any order', async () => {
+      const { report, planId } = api();
+      await report({ data: product('starter') });
+      await report({ minute: 5, data: product('pro') });
+      assert.equal(await planId(), 'pro');
+      await report({ minute: 3, data: product('starter') });
+      assert.equal(await planId(), 'pro', 'late news');
+      await report({ minute: 6, data: product('starter') });
+      assert.equal(await planId(), 'starter');
+      assert.equal(stored().length, 1);
+      assert.deepEqual(errors, []);
+    });
+
+    it('changes at the end of the month when that was asked for', async () => {
+      const { report, planId } = api();
+      const waiting = (applies_at: string) => ({
+        ...product('pro'),
+        pending_update: { applies_at, ...product('starter') },
+      });
+      await report({ data: waiting(fromNow(DAY)) });
+      assert.equal(await planId(), 'pro');
+      // Should the news of the new month still name both.
+      await report({ minute: 9, type: 'subscription.cycled', data: waiting(minute(9)) });
+      assert.equal(await planId(), 'starter');
+      await report({ minute: 10, data: { ...product('starter'), pending_update: null } });
+      assert.equal(await planId(), 'starter');
+    });
+  });
+
+  describe('the page where people choose', () => {
+    const product = (plan: keyof typeof PRODUCTS) => ({ product_id: PRODUCTS[plan] });
+    const changes = () => polar.calls.filter(({ call }) => call.startsWith('PATCH /v1/subscriptions/'));
+
+    it('sends people without a subscription to Polar with the plan they chose', async () => {
+      const { ticket, visit } = api();
+      const mine = await ticket();
+      const page = await visit(`/checkout?ticket=${mine}`);
+      assert.equal(page.status, 200);
+      assert.match(page.text, /For ada@example\.com/);
+      for (const plan of ['starter', 'pro', 'unlimited']) {
+        assert.match(page.text, new RegExp(`name="plan" value="${plan}"`), plan);
+      }
+      assert.equal(page.headers.get('Cache-Control'), 'no-store');
+      assert.equal(page.headers.get('Referrer-Policy'), 'no-referrer');
+      assert.match(page.headers.get('Content-Security-Policy')!, /form-action 'self' https:\/\/polar\.sh /);
+
+      const chosen = await visit('/checkout', { ticket: mine, plan: 'unlimited' });
+      assert.equal(chosen.status, 303);
+      assert.equal(chosen.to, 'https://polar.sh/checkout/polar_c_test');
+      assert.deepEqual(polar.calls.at(-1)!.body.products, [PRODUCTS.unlimited]);
+      assert.equal(polar.calls.at(-1)!.body.external_customer_id, ADA);
+    });
+
+    it('explains itself to visitors without a ticket, and refuses one that is not valid', async () => {
+      const { ticket, visit } = api();
+      const plain = await visit('/checkout?plan=pro');
+      assert.equal(plain.status, 200);
+      assert.match(plain.text, /get the Pro plan[\s\S]*Sign in with Google/);
+
+      const mine = await ticket();
+      const [user, until, signature] = mine.split('.') as [string, string, string];
+      const old = new CheckoutLinks('', 'polar_oat_test').make(ADA, undefined, Date.now() - 2 * 3_600_000);
+      const forged = [
+        `${BOB}.${until}.${signature}`,
+        `${user}.${until}z.${signature}`,
+        `${user}.${until}.${signature.slice(1)}`,
+        `${user}.${until}`,
+        'nonsense',
+        new URLSearchParams(old.split('?')[1]).get('ticket')!,
+      ];
+      for (const wrong of forged) {
+        for (const form of [undefined, { ticket: wrong, plan: 'pro', confirm: 'yes' }]) {
+          const page = await visit(form ? '/checkout' : `/checkout?ticket=${wrong}`, form);
+          assert.equal(page.status, 400, wrong);
+          assert.doesNotMatch(page.text, /example\.com/);
+        }
+        assert.equal((await visit('/checkout/manage', { ticket: wrong })).status, 400);
+      }
+      pb.users.delete(ADA);
+      assert.equal((await visit(`/checkout?ticket=${mine}`)).status, 400, 'the account is gone');
+      assert.deepEqual(polar.log, []);
+    });
+
+    it('moves a subscription to a bigger plan now, after asking, and never opens a second one', async () => {
+      const { ticket, visit, report, planId } = api();
+      await report({ data: product('starter') });
+      polar.subscriptions.set('first', 'active');
+      const mine = await ticket();
+      assert.match((await visit(`/checkout?ticket=${mine}`)).text, /Change to Pro[\s\S]*Change to Unlimited/);
+
+      for (const asked of [
+        await visit(`/checkout?ticket=${mine}&plan=pro`),
+        await visit('/checkout', { ticket: mine, plan: 'pro' }),
+      ]) {
+        assert.match(asked.text, /from Starter to Pro\?[\s\S]*charged now for the difference[\s\S]*\$15 a month/);
+      }
+      assert.deepEqual(changes(), [], 'not before they said yes');
+
+      const done = await visit('/checkout', { ticket: mine, plan: 'pro', confirm: 'yes' });
+      assert.match(done.text, /You now have Pro/);
+      assert.deepEqual(changes(), [
+        {
+          call: 'PATCH /v1/subscriptions/first',
+          body: { product_id: PRODUCTS.pro, proration_behavior: 'invoice' },
+        },
+      ]);
+      assert.equal(await planId(), 'starter', 'until Polar says so');
+      await report({ minute: 1, data: product('pro') });
+      assert.equal(await planId(), 'pro');
+
+      // Pressed once more, when it is already there.
+      await visit('/checkout', { ticket: mine, plan: 'pro', confirm: 'yes' });
+      assert.equal(changes().length, 1);
+      assert.ok(!polar.log.includes('POST /v1/checkouts/'));
+    });
+
+    it('moves it to a smaller plan when the paid month ends', async () => {
+      const { ticket, visit, report } = api();
+      await report({ data: product('unlimited') });
+      polar.subscriptions.set('first', 'active');
+      const mine = await ticket();
+      const asked = await visit(`/checkout?ticket=${mine}&plan=starter`);
+      assert.match(asked.text, /You keep Unlimited until the end[\s\S]*Nothing is charged now/);
+      const done = await visit('/checkout', { ticket: mine, plan: 'starter', confirm: 'yes' });
+      assert.match(done.text, /Starter starts with your next month/);
+      assert.deepEqual(changes()[0]!.body, {
+        product_id: PRODUCTS.starter,
+        proration_behavior: 'next_period',
+      });
+    });
+
+    it('lets people keep the earlier plan, or leave it', async () => {
+      const { ticket, visit, report } = api();
+      await report();
+      polar.subscriptions.set('first', 'active');
+      const mine = await ticket();
+      const page = await visit(`/checkout?ticket=${mine}`);
+      assert.match(page.text, /our earlier plan for &#36;7\.99 a month|our earlier plan for \$7\.99 a month/);
+      assert.doesNotMatch(page.text, /Change to Pro/, 'it would only cost more');
+      await visit('/checkout', { ticket: mine, plan: 'pro', confirm: 'yes' });
+      assert.deepEqual(changes(), []);
+      await visit('/checkout', { ticket: mine, plan: 'starter', confirm: 'yes' });
+      await visit('/checkout', { ticket: mine, plan: 'unlimited', confirm: 'yes' });
+      assert.deepEqual(
+        changes().map(({ body }) => body.proration_behavior),
+        ['next_period', 'invoice'],
+      );
+    });
+
+    it('says what is wrong when Polar does not change the plan, and where to fix it', async () => {
+      const { ticket, visit, report, planId } = api();
+      await report({ data: product('starter') });
+      polar.subscriptions.set('first', 'active');
+      polar.customers.push({ id: 'ada', email: 'ada@example.com', external_id: ADA });
+      const mine = await ticket();
+      const change = { ticket: mine, plan: 'pro', confirm: 'yes' };
+      for (const [status, answer, text] of [
+        [402, 402, /payment did not go through/],
+        [403, 409, /set to end/],
+        [409, 409, /Another change/],
+        [500, 502, /Payments are unavailable/],
+      ] as const) {
+        polar.refusesChange = status;
+        const page = await visit('/checkout', change);
+        assert.equal(page.status, answer, String(status));
+        assert.match(page.text, text);
+        if (status < 500) assert.match(page.text, /action="\/checkout\/manage"/);
+      }
+      assert.equal(await planId(), 'starter');
+      const portal = await visit('/checkout/manage', { ticket: mine });
+      assert.equal(portal.status, 303);
+      assert.match(portal.to!, /^https:\/\/polar\.sh\/seller\/portal/);
+
+      polar.refusesChange = 0;
+      polar.calls = [];
+      await report({ minute: 1, status: 'past_due', data: product('starter') });
+      for (const page of [await visit(`/checkout?ticket=${mine}`), await visit('/checkout', change)]) {
+        assert.match(page.text, /needs attention[\s\S]*Manage subscription/);
+      }
+      assert.deepEqual(changes(), []);
+    });
+  });
+
   describe('the page for managing it', () => {
     it('opens at Polar for people who have or had a subscription', async () => {
-      const { report, press, plan } = api();
-      await press('/billing/checkout');
+      const { report, press, plan, buy } = api();
+      await buy('pro');
       assert.equal((await press('/billing/portal')).status, 404);
 
       await report();
@@ -436,13 +684,15 @@ describe('selling the paid plan with Polar', () => {
       assert.equal((await press('/billing/portal')).status, 200, 'the invoices are there');
     });
 
-    it('opens instead of a second checkout', async () => {
-      const { report, press } = api();
-      await press('/billing/checkout');
+    it('is offered instead of a second checkout', async () => {
+      const { report, press, buy } = api();
+      await buy('pro');
       for (const status of ['active', 'past_due', 'paused']) {
         pb.table('subscriptions').clear();
         await report({ status });
-        assert.match((await press('/billing/checkout')).body.url, /portal/, status);
+        for (const { body } of [await press('/billing/checkout'), await buy('unlimited')]) {
+          assert.match(body.url, /^https:\/\/shop\.example\/checkout\?ticket=/, status);
+        }
       }
       assert.equal(polar.log.filter((call) => call === 'POST /v1/checkouts/').length, 1);
     });
@@ -457,8 +707,8 @@ describe('selling the paid plan with Polar', () => {
 
   describe('deleting an account', () => {
     it('ends the subscription first, then forgets the customer and the account', async () => {
-      const { report, press } = api();
-      await press('/billing/checkout');
+      const { report, press, buy } = api();
+      await buy('pro');
       await report();
       polar.subscriptions.set('first', 'active');
       polar.calls = [];
@@ -510,12 +760,17 @@ describe('selling the paid plan with Polar', () => {
       POLAR_ENVIRONMENT: 'sandbox',
       POLAR_ACCESS_TOKEN: 'polar_oat_test',
       POLAR_WEBHOOK_SECRET: 'whsec_test',
-      POLAR_PRODUCT_ID: PRODUCT,
+      POLAR_PRODUCT_PRO: PRODUCTS.pro,
     };
 
     /** The API with exactly these settings, and accounts. */
     function started(values: Record<string, string>) {
-      return api({ ...readConfig(values), pocketBaseUrl: pb.url, pocketBaseToken: 'service' });
+      return api({
+        ...readConfig(values),
+        pocketBaseUrl: pb.url,
+        pocketBaseToken: 'service',
+        polarApiBase: polar.url,
+      });
     }
 
     it('name the sandbox or production, and have no default', () => {
@@ -548,7 +803,7 @@ describe('selling the paid plan with Polar', () => {
     });
 
     it('sell nothing until every one of them is there', async () => {
-      for (const name of Object.keys(env).filter((key) => key !== 'GEMINI_API_KEY')) {
+      for (const name of Object.keys(env).filter((key) => !/GEMINI|PRODUCT/.test(key))) {
         const some = { ...env, [name]: '' };
         assert.deepEqual(missingPolarSettings(readConfig(some)), [name]);
         const { plan, press } = started(some);
@@ -556,6 +811,26 @@ describe('selling the paid plan with Polar', () => {
         assert.equal((await press('/billing/checkout')).status, 404, name);
       }
       assert.equal(await started(env).plan(), 'free buy');
+    });
+
+    it('sell only the plans that have a product', async () => {
+      const some = started(env);
+      assert.equal((await some.buy('pro')).body.url, 'https://polar.sh/checkout/polar_c_test');
+      assert.equal((await some.buy('starter')).status, 404);
+
+      // Before the new products are set, people who have the earlier plan keep it.
+      const none = started({
+        ...env,
+        POLAR_PRODUCT_PRO: '',
+        POLAR_PRODUCT_ID: PRODUCT,
+        POLAR_WEBHOOK_SECRET: polar.settings.polarWebhookSecret!,
+      });
+      assert.equal(await none.plan(), 'free undefined');
+      assert.equal((await none.press('/billing/checkout')).status, 404);
+      await none.report();
+      assert.equal(await none.plan(), 'paid manage');
+      polar.customers.push({ id: 'ada', email: 'ada@example.com', external_id: ADA });
+      assert.match((await none.press('/billing/checkout')).body.url, /portal/);
     });
 
     it('can be removed again without taking the plan from people who paid', async () => {
@@ -573,7 +848,7 @@ describe('selling the paid plan with Polar', () => {
 
       const production = api();
       assert.equal(await production.plan(), 'free buy');
-      await production.press('/billing/checkout');
+      await production.buy('pro');
       assert.equal(polar.log.at(-1), 'POST /v1/checkouts/');
       // Older than the test purchase, and still what counts.
       await production.report({ id: 'real', minute: 10 });

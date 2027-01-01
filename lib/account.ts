@@ -1,4 +1,4 @@
-import { getBackendUrl } from '@/lib/backend';
+import { getBackendUrl, getSiteUrl } from '@/lib/backend';
 import { hasAcceptedTerms } from '@/lib/consent';
 
 export const ACCOUNT_KEY = 'comment-catcher:account';
@@ -9,21 +9,27 @@ export const GUEST_KEY = 'comment-catcher:guest-summaries';
 /** Summaries people can try before they sign in. The API also limits each address. */
 export const GUEST_SUMMARIES = 3;
 
+/** Videos a month everyone gets who signs in, for the people who have not yet. */
+export const FREE_VIDEOS = 5;
+
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** Sent by the backend. The plan and the counts are decided there, not here. */
 export interface AccountStatus {
   email: string;
+  /** Legacy is the one paid plan from before January 2027, which has what Pro has. */
+  planId: 'free' | 'starter' | 'pro' | 'unlimited' | 'legacy';
+  planName: string;
+  /** Different videos summarized this month. */
+  videosUsed: number;
+  /** Null means as many as they like. */
+  videoLimit: number | null;
+  canExport: boolean;
+  /** Every paid plan can summarize videos by itself. */
   plan: 'free' | 'paid';
-  used: { summaries: number; questions: number };
-  limits: { summaries?: number; questions?: number; total?: number };
   resetsAt: string;
   /** What to offer: buying a plan, or managing the one they have. Missing if neither works. */
   billing?: 'buy' | 'manage';
-  /** Actions a month the paid plan has. Comes with the offer to buy it. */
-  paidActions?: number;
-  /** Every paid feature and no monthly limits, as decided by the server. */
-  unlimited?: true;
 }
 
 export type AccountState =
@@ -34,7 +40,7 @@ export type AccountState =
 
 export interface AccountMessage {
   type: typeof ACCOUNT_MESSAGE;
-  action: 'refresh' | 'sign-in' | 'sign-out' | 'checkout' | 'portal' | 'delete';
+  action: 'refresh' | 'sign-in' | 'sign-out' | 'plans' | 'portal' | 'delete';
 }
 
 export interface AccountReply {
@@ -52,11 +58,36 @@ interface AccountPayload {
 /** Undefined until the backend has been asked for the first time. */
 export async function readAccount(): Promise<AccountState | undefined> {
   const stored = await browser.storage.local.get(ACCOUNT_KEY);
-  return stored[ACCOUNT_KEY] as AccountState | undefined;
+  const account = stored[ACCOUNT_KEY] as AccountState | undefined;
+  return account?.kind === 'signed-in' ? { ...account, status: readStatus(account.status) } : account;
+}
+
+/** What an earlier version stored. It counted summaries and questions, and named no plan. */
+interface EarlierStatus {
+  plan?: 'free' | 'paid';
+  used?: { summaries?: number };
+  unlimited?: boolean;
+}
+
+/** Fills in what is missing until the server has been asked again. */
+export function readStatus(status: AccountStatus): AccountStatus {
+  if (status.planId) return status;
+  const { plan, used, unlimited } = status as EarlierStatus;
+  const isPaid = plan === 'paid';
+  return {
+    ...status,
+    planId: unlimited ? 'unlimited' : isPaid ? 'legacy' : 'free',
+    planName: unlimited ? 'Unlimited' : isPaid ? 'Pro' : 'Free',
+    videosUsed: used?.summaries ?? 0,
+    videoLimit: unlimited ? null : isPaid ? 3_000 : FREE_VIDEOS,
+    canExport: isPaid,
+  };
 }
 
 async function writeAccount(state: AccountState): Promise<void> {
-  await browser.storage.local.set({ [ACCOUNT_KEY]: state });
+  // The server can be older than the extension too.
+  const account = state.kind === 'signed-in' ? { ...state, status: readStatus(state.status) } : state;
+  await browser.storage.local.set({ [ACCOUNT_KEY]: account });
 }
 
 /** How many of those summaries this browser has used. */
@@ -72,7 +103,15 @@ export async function countGuestSummary(): Promise<void> {
 /** Not before the backend has said so, because Auto is on for everyone at first. */
 export function mayAutoSummarize(account: AccountState | undefined): boolean {
   if (account?.kind === 'off') return true;
-  return account?.kind === 'signed-in' && account.status.plan === 'paid';
+  return (
+    account?.kind === 'signed-in' && account.status.plan === 'paid' && !isUsedUp(account)
+  );
+}
+
+/** Whether their plan lets them save the comments as a file. */
+export function mayExport(account: AccountState | undefined): boolean {
+  if (account?.kind === 'off') return true;
+  return account?.kind === 'signed-in' && account.status.canExport;
 }
 
 /** Keeps the counts current with what an AI request reported back. */
@@ -83,29 +122,20 @@ export async function saveAccountStatus(token: string, status: AccountStatus): P
   await writeAccount({ ...current, status });
 }
 
-/** Whether this month's allowance for it is gone. */
-export function isUsedUp(
-  account: AccountState | undefined,
-  kind: 'summaries' | 'questions',
-): boolean {
-  if (account?.kind !== 'signed-in' || account.status.unlimited === true) return false;
-  const { used, limits } = account.status;
-  return (
-    used[kind] >= (limits[kind] ?? Infinity) ||
-    used.summaries + used.questions >= (limits.total ?? Infinity)
-  );
+/** Whether there is no room for another video this month. */
+export function isUsedUp(account: AccountState | undefined, now = Date.now()): boolean {
+  if (account?.kind !== 'signed-in') return false;
+  const { videosUsed, videoLimit, resetsAt } = account.status;
+  // What was stored last month says nothing about this one.
+  return videoLimit !== null && videosUsed >= videoLimit && !(Date.parse(resetsAt) <= now);
 }
 
-/** Whether a bigger plan would let them do this again. */
-export function needsUpgrade(
-  account: AccountState | undefined,
-  kind: 'summaries' | 'questions',
-): boolean {
+/** Whether there is a bigger plan to go to. */
+export function canUpgrade(account: AccountState | undefined): boolean {
   return (
     account?.kind === 'signed-in' &&
-    account.status.unlimited !== true &&
-    account.status.billing === 'buy' &&
-    isUsedUp(account, kind)
+    account.status.billing !== undefined &&
+    account.status.videoLimit !== null
   );
 }
 
@@ -201,16 +231,32 @@ export async function signIn(): Promise<AccountReply> {
   return { ok: true };
 }
 
-/** Opens the page at Polar where people pay, or manage what they pay for. */
+/** Opens a page about the plan: our own to choose one, or Polar's to manage it. */
 async function openBilling(path: '/billing/checkout' | '/billing/portal'): Promise<AccountReply> {
   const { status, payload } = await postAsMember(path);
-  if (status !== 200 || typeof payload.url !== 'string' || !payload.url.startsWith('https://')) {
+  if (status !== 200 || typeof payload.url !== 'string' || !isPage(payload.url)) {
     return {
       ok: false,
       error: payload.error || 'Payments are unavailable right now. Please try again shortly.',
     };
   }
   await browser.tabs.create({ url: payload.url });
+  return { ok: true };
+}
+
+/** An address people can be sent to. Without HTTPS only our own server, while it is being developed. */
+function isPage(url: string): boolean {
+  return url.startsWith('https://') || url.startsWith(getBackendUrl('/'));
+}
+
+/** Where the plans are. Someone who is signed in can choose one there for their account. */
+async function openPlans(): Promise<AccountReply> {
+  const account = await readAccount();
+  if (account?.kind === 'signed-in' && account.status.billing) {
+    const reply = await openBilling('/billing/checkout');
+    if (reply.ok) return reply;
+  }
+  await browser.tabs.create({ url: getSiteUrl('/pricing') });
   return { ok: true };
 }
 
@@ -229,7 +275,7 @@ async function deleteAccount(): Promise<AccountReply> {
 export async function runAccountAction(action: AccountMessage['action']): Promise<AccountReply> {
   try {
     if (action === 'sign-in') return await signIn();
-    if (action === 'checkout') return await openBilling('/billing/checkout');
+    if (action === 'plans') return await openPlans();
     if (action === 'portal') return await openBilling('/billing/portal');
     if (action === 'delete') return await deleteAccount();
     if (action === 'sign-out') await writeAccount({ kind: 'signed-out' });

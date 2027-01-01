@@ -9,7 +9,7 @@ import { recordId } from '../src/accounts.js';
 import { createApp } from '../src/app.js';
 import { readConfig, type AppConfig } from '../src/config.js';
 import { OWNER_EMAIL_HASH, isOwnerEmail } from '../src/owner.js';
-import { monthKey } from '../src/plans.js';
+import { monthKey, videoCode } from '../src/plans.js';
 import { FakePocketBase, FakePolar, sign, subscriptionEvent, type News } from './fakes.js';
 
 const OWNER = 'owner@example.com';
@@ -99,11 +99,11 @@ describe('the unlimited owner account', () => {
       id: recordId('owner', month),
       user: 'owner',
       month,
-      summaries: 5_000,
-      questions: 5_000,
+      videos: Array.from({ length: 5_000 }, (_, index) => videoCode('owner', month, `video-${index}`)),
       micro_usd: 200_000_000,
     });
-    const call = api({ ...polar.settings, rateLimitPerMinute: 1, paidMonthlyAiUsd: 0.000001 });
+    const planAiUsd = { free: 1e-6, starter: 1e-6, pro: 1e-6, unlimited: 1e-6, legacy: 1e-6 };
+    const call = api({ ...polar.settings, rateLimitPerMinute: 1, planAiUsd });
 
     // An existing session learns about it without signing in again.
     const current = await call('GET', '/account', 'owner');
@@ -113,6 +113,10 @@ describe('the unlimited owner account', () => {
     assert.deepEqual(current.body.account.limits, {});
     assert.equal(current.body.account.billing, undefined);
     assert.equal(current.body.account.paidActions, undefined);
+    assert.deepEqual(
+      [current.body.account.planId, current.body.account.videoLimit, current.body.account.canExport],
+      ['unlimited', null, true],
+    );
 
     for (let i = 0; i < 3; i += 1) {
       const summary = await call('POST', '/summarize', 'owner', thread);
@@ -123,8 +127,7 @@ describe('the unlimited owner account', () => {
     }
     await sleep(30);
     const usage = pb.table('ai_usage').get(recordId('owner', month))!;
-    assert.equal(usage.summaries, 5_003);
-    assert.equal(usage.questions, 5_003);
+    assert.equal(usage.videos.length, 5_001, 'one video, three times');
     assert.equal(usage.micro_usd, 200_000_000 + 24_000);
     assert.equal(pb.table('subscriptions').size, 0);
 
@@ -208,9 +211,10 @@ describe('the unlimited owner account', () => {
       assert.equal(status.body.account.plan, 'free', id);
       assert.equal(status.body.account.unlimited, undefined, id);
 
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 5; i += 1) {
         const claimed = await call('POST', '/summarize', id, {
           ...thread,
+          videoId: `dQw4w9WgXc${i}`,
           email: OWNER,
           verified: true,
           unlimited: true,

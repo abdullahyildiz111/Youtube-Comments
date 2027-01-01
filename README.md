@@ -39,17 +39,17 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 
 ## What people are asked
 
-- **Guests are not asked anything, and see no notice.** Everything works right away.
-  Loading, sorting, searching and exporting comments stay in the browser. Pressing
+- **Guests are not asked anything, and see no notice.** Everything but exporting works
+  right away. Loading, sorting, searching and exporting comments stay in the browser. Pressing
   **Summarize all comments** sends the video's title and comments to our server and an AI
   service. The privacy policy and the store listing say so.
 - **First sign-in:** one checkbox below the Google button, with links to the terms and the
   privacy policy. It is asked once and kept in the browser (`lib/consent.ts`), and the
-  background starts no sign-in without it. Whoever agreed in an earlier version is not
-  asked again.
+  background starts no sign-in without it. Whoever agreed before `CONSENT_VERSION` was
+  raised sees it once more, the next time they sign in.
 - **Auto** is on until someone switches it off. It loads the comments of each video, and
-  they stay in the browser. With accounts on, only people who are signed in and have the
-  paid plan get a summary after that, so without it Auto sends nothing to our server.
+  they stay in the browser. With accounts on, only people who are signed in and have a
+  paid plan get a summary after that, so without one Auto sends nothing to our server.
 - The extension reads nothing on YouTube until the popup has been opened once.
 - Firefox itself lists the data types from `wxt.config.ts` when people install the
   extension, which needs Firefox 140 or later.
@@ -137,8 +137,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
   into the same list.
 - **Auto** loads all comments of each new video as it opens, ready to search. It
   is on by default, from the first time the popup was opened, and the switch is in
-  the account menu. With the paid plan it also summarizes them: open the popup to
-  read the paragraph. Without it, or with Auto off, a summary is only written when
+  the account menu. With a paid plan it also summarizes them: open the popup to
+  read the paragraph. Without one, or with Auto off, a summary is only written when
   you click the button.
 - **Dark mode** is in the account menu too. Until someone uses it, the popup follows the
   theme of the browser (`entrypoints/popup/theme.ts`).
@@ -174,8 +174,8 @@ Use `npm run build` to create a production Chromium build in `.output/`.
 - The extension keeps the notes of the last 5 long threads. Questions are
   answered from them with one quick call. If they do not say enough, the AI
   reads all comments again with that question in mind.
-- One summary or question counts as one for the person, however many AI calls it
-  takes.
+- However many AI calls a summary takes, it is one video for the person, see
+  [Accounts and monthly limits](#accounts-and-monthly-limits).
 - Comments are sent compressed. The API takes up to 16 MB, or 30 MB
   uncompressed, which is about 150,000 comments. A proxy in front of it must allow
   bodies of that size, and answers that take minutes.
@@ -313,29 +313,49 @@ answers, prices and times to `.compare/report.md`.
 
 Accounts are off until `POCKETBASE_URL` and `POCKETBASE_TOKEN` are both set.
 With them on, people can try 3 summaries, then need a Google sign-in. Each account
-gets a monthly allowance, counted by the API:
+has a plan, which the API applies:
 
-| Plan | Allowance per calendar month (UTC) |
-| --- | --- |
-| Free | 3 summaries and 5 questions, Auto only loads comments |
-| Paid | 5,000 summaries and questions together, Auto included, and at most $100 of AI cost |
+| Plan | Price a month | Videos per calendar month (UTC) | Auto summarizes | Export |
+| --- | --- | --- | --- | --- |
+| Free | $0 | 5 | no | no |
+| Starter | $5 | 300 | yes | no |
+| Pro | $15 | 3,000 | yes | yes |
+| Unlimited | $75 | no limit | yes | yes |
+| Earlier plan, not sold any more | $7.99 | 3,000, like Pro | yes | yes |
 
-Failed requests are given back. Loading, sorting, searching and exporting comments
-need no account.
+These numbers are in `backend/src/plans.ts`. For more than that, the website asks people
+to write to support.
 
-Both limits of the paid plan are safety nets, and each account has its own:
+- **A video counts once a month**, however often it is summarized and in however many
+  languages. Failed requests are given back.
+- **Questions are not counted.** They need a video that is counted already, or room for
+  one more: a question about a video that was not summarized this month counts that video.
+- **Exporting** happens in the browser, so the extension locks the buttons by what
+  `/account` says (`canExport`), and explains which plans have it. Loading, sorting and
+  searching comments need no account.
+- **Hidden cost caps.** What the AI may cost for one person per month, in US dollars.
+  The terms mention fair use, and nothing shows people the amounts:
 
-- `PAID_MONTHLY_ACTIONS` is how many summaries and questions it has, 5000 by
-  default.
-- `PAID_MONTHLY_AI_USD` is what the AI may cost for it, 100 US dollars by default.
-  The most a summary or an answer could cost is set aside before it starts, and
-  what was not needed is given back. When too little is left, the API answers 402
-  with the code `COST_LIMIT`, the popup says so, and no action is counted. The
-  cost is in `ai_usage`, in millionths of a dollar (`micro_usd`).
+  | Setting | Default |
+  | --- | --- |
+  | `FREE_MONTHLY_AI_USD` | 0.5 |
+  | `STARTER_MONTHLY_AI_USD` | 3 |
+  | `PRO_MONTHLY_AI_USD` | 9 |
+  | `UNLIMITED_MONTHLY_AI_USD` | 50 |
+  | `LEGACY_MONTHLY_AI_USD` (the earlier plan) | 5 |
 
-For these two, `0` does not mean "no limit" but the default. The website and the
-popup show the numbers that are set. Those of the free plan are in
-`backend/src/plans.ts`.
+  Keep each below the price of its plan; the API warns at the start if one is not. `0`
+  does not mean "no cap" but the default. The most a summary or an answer could cost is
+  set aside before it starts, and what was not needed is given back. When too little is
+  left, the API answers 402 with the code `FAIR_USE`, and no video is counted. The cost
+  is in `ai_usage`, in millionths of a dollar (`micro_usd`).
+
+`PAID_MONTHLY_ACTIONS` and `PAID_MONTHLY_AI_USD` from before these plans do nothing any
+more and can be removed.
+
+`ai_usage` also has a code for each counted video (`videos`). It is a hash that is enough
+to recognize the same video for the same person in the same month, and does not say which
+video it was.
 
 The extension counts the 3 summaries people try without an account. Anyone can
 reset that count, so the API has its own limits for these requests:
@@ -368,24 +388,25 @@ People can delete their account in the extension. That ends a running
 subscription first, then removes them from the customers in Polar, and then the
 account, its plan and its counts.
 
-To give an account the paid plan by hand, add a record to `subscriptions` with
-the user and a `paid_until` date.
+To give an account a plan by hand, add a record to `subscriptions` with the user, a
+`paid_until` date and the `plan`: `starter`, `pro` or `unlimited`. An empty `plan` counts
+as the earlier plan, as do the records from before there were several.
 
 `npm test` covers this only if `POCKETBASE_BIN` points at a PocketBase program;
 it then runs against a temporary database.
 
 ## Website
 
-The API serves a product page, the terms, the refund and privacy policies and the
-page people see after paying from `backend/site/`. It stays off until `SELLER_NAME` and
+The API serves a product page, the plans (`/pricing`), the terms, the refund and privacy
+policies and the page people see after paying (`/thank-you`) from `backend/site/`. It stays off until `SELLER_NAME` and
 `SUPPORT_EMAIL` are set, because the legal pages have to name the seller.
 
 | Setting | Meaning |
 | --- | --- |
 | `SITE_URL` | Public address of the API, such as `https://example.com` |
-| `SELLER_NAME` | Legal name of whoever sells the plan |
+| `SELLER_NAME` | Legal name of whoever sells the plans |
 | `SUPPORT_EMAIL` | Shown on the website |
-| `PLAN_PRICE` | Only text, `$7.99` by default. Polar decides what is charged |
+| `PLAN_PRICE` | What people with the earlier plan pay, `$7.99` by default. Only text, in the terms |
 | `STORE_URL` | Address in the Chrome Web Store, once it is there |
 
 With `SITE_URL` set, pages opened at any other address of the server move there,
@@ -396,23 +417,28 @@ The extension reads its settings from `/info`.
 
 ## Payments
 
-[Polar](https://polar.sh) sells the paid plan as merchant of record and handles the
-sales tax. The upgrade button appears when accounts, the website and all four
-`POLAR_` settings work. Without them the API runs as usual and sells nothing.
+[Polar](https://polar.sh) sells the plans as merchant of record and handles the sales
+tax. The upgrade button appears when accounts, the website, the first three `POLAR_`
+settings and at least one product work. Without them the API runs as usual and sells
+nothing. A plan without a product shows up on `/pricing`, but nobody can buy it.
 
 | Setting | Meaning |
 | --- | --- |
 | `POLAR_ENVIRONMENT` | `sandbox` for test cards, `production` for real money |
 | `POLAR_ACCESS_TOKEN` | Organization access token (`polar_oat_...`) |
 | `POLAR_WEBHOOK_SECRET` | Secret of the webhook endpoint (`whsec_...`) |
-| `POLAR_PRODUCT_ID` | ID of the product, a UUID |
+| `POLAR_PRODUCT_STARTER` | ID of the product for Starter, a UUID |
+| `POLAR_PRODUCT_PRO` | The same for Pro |
+| `POLAR_PRODUCT_UNLIMITED` | The same for Unlimited |
+| `POLAR_PRODUCT_ID` | The earlier plan for $7.99. Keep it while anyone still has that plan |
 
 Start in the [sandbox](https://sandbox.polar.sh/start). It has its own account,
-product, token and webhook, so do these steps there first and again in
+products, token and webhook, so do these steps there first and again in
 [production](https://polar.sh/start) later:
 
-1. **Catalog**: create a product that renews every month, with a fixed price of
-   $7.99. Copy its ID.
+1. **Catalog**: create three products that renew every month, with fixed prices of $5,
+   $15 and $75. Copy their IDs. Archive the earlier one for $7.99, so that nobody can
+   buy it; the people who have it keep it.
 2. **Settings > Access Tokens**: create a token with the scopes `checkouts:write`,
    `customers:write`, `customer_sessions:write` and `subscriptions:write`.
    Payments stop working when it expires.
@@ -420,24 +446,32 @@ product, token and webhook, so do these steps there first and again in
    format **Raw**, the API version **2026-10** and all `subscription.` events. The
    API needs `subscription.created` and `subscription.updated`; the others say the
    same again, in case one gets lost. Copy the secret, which is shown only once.
-4. **Settings > Subscriptions**: leave **Allow multiple subscriptions** off.
-5. Set the four settings and redeploy. Upgrade in the extension and pay with the
-   card 4242 4242 4242 4242.
+4. **Settings > Subscriptions**: leave **Allow multiple subscriptions** off. Also turn
+   off that customers can change their plan in Polar's portal: they do that on our page,
+   which knows what to charge when.
+5. Set the settings and redeploy. Upgrade in the extension and pay with the card
+   4242 4242 4242 4242. Then try an upgrade and a downgrade.
 
 In production, Polar also reviews the account before it can take payments
 (**Finance > Account**).
 
+- **Choosing a plan.** The website has no sign-in. The extension asks the API for a link
+  to `/checkout` that is signed and works for one hour, and people choose there.
 - **Checkout.** The API makes a customer in Polar with the account's ID as external
   ID and its Google address, and opens a checkout for them. Polar then does not let
   anyone change the address, so a purchase always belongs to who pressed the button.
+- **Changing the plan** never opens a second checkout: the API changes the subscription
+  in Polar. A bigger plan starts right away and Polar charges the difference. A smaller
+  one starts with the next paid month.
 - **Messages.** The API checks the signature of every message and stores what it
-  says about the subscription. Repeated and old ones change nothing.
+  says about the subscription. The product in it decides the plan. Repeated and old
+  ones change nothing.
 - **Cancelled**: the plan stays on until the end of the paid month. **Ended** at once,
   by you or because no payment went through: the plan stops right away. **Payment
   failed**: the plan stays on for three days. Polar's first new try is after two.
 - **Refunds.** A refund in Polar does not end the subscription. Also cancel it there,
   with **Immediately**, because the refund policy says that the plan ends.
-- **Sandbox.** While it is on, anyone can get the paid plan with a test card, so do
+- **Sandbox.** While it is on, anyone can get a paid plan with a test card, so do
   not leave it on for a published extension. Plans bought there stop counting as
   soon as `POLAR_ENVIRONMENT` is `production`.
 - **API version.** Polar replaces its API version every quarter and removes the one

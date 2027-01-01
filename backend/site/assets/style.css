@@ -135,15 +135,27 @@ svg { fill: currentColor; }
 
 .pricing { padding: 9rem 0 0; }
 .pricing h2, .questions h2 { text-align: center; }
-.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 880px; margin: 3rem auto 1.75rem; }
-.plans article { padding: 2.2rem; border-radius: 20px; background: var(--shade); }
+.pricing h1 { margin: 0; text-align: center; font-size: clamp(2.2rem, 4.6vw, 3.4rem); letter-spacing: -0.04em; }
+.pricing .lead { margin-block: 1.1rem 0; text-align: center; }
+.pricing.is-page, .pricing.checkout { padding-top: 3.5rem; }
+.pricing.checkout { padding-bottom: 6rem; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin: 3rem auto 1.75rem; }
+.plans article { display: flex; flex-direction: column; padding: 1.5rem 1.3rem; border-radius: 20px; background: var(--shade); }
 .plans .is-paid { background: #0f0f0f; color: #f1f1f1; }
 @media (prefers-color-scheme: dark) { .plans .is-paid { background: #f1f1f1; color: #0f0f0f; } }
 .plans h3 { margin: 0; font-size: 1rem; letter-spacing: 0; }
-.price { margin: 0.6rem 0 1.6rem; font-size: 3rem; font-weight: 500; letter-spacing: -0.045em; line-height: 1; }
-.price span { font-size: 1rem; font-weight: 400; letter-spacing: 0; opacity: 0.7; }
-.plans ul { list-style: none; margin: 0; padding: 0; }
-.plans li { padding: 0.7rem 0; border-top: 1px solid rgb(128 128 128 / 25%); line-height: 1.45; }
+.price { margin: 0.6rem 0 0.8rem; font-size: 2.3rem; font-weight: 500; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+.price span { font-size: 0.95rem; font-weight: 400; letter-spacing: 0; opacity: 0.7; }
+.plans .videos { margin: 0 0 1.3rem; font-weight: 500; }
+.plans ul { flex: 1; list-style: none; margin: 0; padding: 0; }
+.plans li { padding: 0.6rem 0; font-size: 0.94rem; border-top: 1px solid rgb(128 128 128 / 25%); line-height: 1.45; }
+.plans .button { width: 100%; margin-top: 1rem; padding-inline: 0.4rem; font-size: 0.95rem; text-align: center; }
+.plans .is-paid .button { background: #f1f1f1; color: #0f0f0f; }
+@media (prefers-color-scheme: dark) { .plans .is-paid .button { background: #0f0f0f; color: #f1f1f1; } }
+.plans .current { margin: 1rem 0 0; padding: 0.8rem 0; text-align: center; font-weight: 500; }
+button.button { border: 0; font: inherit; font-weight: 500; cursor: pointer; }
+.pricing > .more { margin: 0 0 1.5rem; text-align: center; }
+.pricing > .manage { margin-bottom: 2rem; text-align: center; }
 .pricing > .note { max-width: 40rem; margin: 0 auto; text-align: center; }
 
 .questions { padding: 9rem 0 7rem; }
@@ -189,8 +201,9 @@ svg { fill: currentColor; }
   .features { padding-top: 5rem; gap: 4.5rem; }
   .features section, .features section:nth-child(even) { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   .features section:nth-child(even) > :first-child { order: 0; }
-  .plans { grid-template-columns: 1fr; margin-top: 2rem; }
+  .plans { margin-top: 2rem; }
   .pricing, .questions { padding-top: 6rem; }
+  .pricing.is-page, .pricing.checkout { padding-top: 2.5rem; }
   .questions { padding-bottom: 5rem; }
 }
 @media (max-width: 480px) {

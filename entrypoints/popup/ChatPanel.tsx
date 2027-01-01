@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@/lib/chat-cache';
-import { useUiText } from '@/lib/ui-text';
+import { FREE_VIDEOS } from '@/lib/account';
+import { fill, useUiText } from '@/lib/ui-text';
 import { GoogleSignIn, type SignInProps } from './SignIn';
 
 interface ChatPanelProps {
@@ -95,7 +96,7 @@ export function ChatPanel({
 
       {signIn ? (
         <>
-          <p>{copy.signInForAi}</p>
+          <p>{fill(copy.signInForVideos, { limit: FREE_VIDEOS })}</p>
           <GoogleSignIn {...signIn} />
         </>
       ) : (

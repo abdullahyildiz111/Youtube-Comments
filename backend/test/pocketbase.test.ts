@@ -16,7 +16,8 @@ import { Accounts, type AccountStatus } from '../src/accounts.js';
 import { PocketBase } from '../src/pocketbase.js';
 import { createApp } from '../src/app.js';
 import { readConfig, type AppConfig } from '../src/config.js';
-import { DAY, FakePolar, fromNow, sign, subscriptionEvent, type News } from './fakes.js';
+import { monthKey, videoCode, type PlanId } from '../src/plans.js';
+import { DAY, FakePolar, PRODUCTS, fromNow, sign, subscriptionEvent, type News } from './fakes.js';
 
 const BIN = process.env.POCKETBASE_BIN;
 const REDIRECT = `https://${'a'.repeat(32)}.chromiumapp.org/`;
@@ -89,10 +90,15 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     });
   }
 
-  const summarize = (api: string, token: string) =>
-    send('POST', `${api}/summarize`, thread, `Bearer ${token}`);
-  const ask = (api: string, token: string) =>
-    send('POST', `${api}/chat`, { ...thread, question: 'Is it good?' }, `Bearer ${token}`);
+  const summarize = (api: string, token: string, video = 0) =>
+    send('POST', `${api}/summarize`, { ...thread, videoId: `dQw4w9WgXc${video}` }, `Bearer ${token}`);
+  const ask = (api: string, token: string, video = 0) =>
+    send(
+      'POST',
+      `${api}/chat`,
+      { ...thread, videoId: `dQw4w9WgXc${video}`, question: 'Is it good?' },
+      `Bearer ${token}`,
+    );
   const account = async (api: string, token: string) =>
     (await send('GET', `${api}/account`, undefined, `Bearer ${token}`)).body.account;
 
@@ -106,11 +112,15 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
       )
     ).body.items as Array<Record<string, any>>;
 
-  /** Signs in someone new, with the paid plan. */
-  async function signInPaid(api: string, name: string): Promise<{ token: string; userId: string }> {
+  /** Signs in someone new, with a plan. */
+  async function signInPaid(
+    api: string,
+    name: string,
+    planId: PlanId | '' = '',
+  ): Promise<{ token: string; userId: string }> {
     const { token } = (await signIn(api, name)).body;
     const userId: string = (await itemsOf('users', `email='${name}@example.com'`))[0]!.id;
-    const plan = { user: userId, paid_until: new Date(Date.now() + 3_600_000).toISOString() };
+    const plan = { user: userId, plan: planId, paid_until: new Date(Date.now() + 3_600_000).toISOString() };
     const records = `${pocketBaseUrl}/api/collections/subscriptions/records`;
     assert.equal((await send('POST', records, plan, serviceToken)).status, 200);
     return { token, userId };
@@ -254,7 +264,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal(first.body.account.plan, 'free');
     await summarize(api, first.body.token);
     const again = await signIn(api, 'ada');
-    assert.equal(again.body.account.used.summaries, 1);
+    assert.equal(again.body.account.videosUsed, 1);
 
     assert.equal((await signIn(api, 'wrong')).status, 401);
     const elsewhere = { redirectUrl: 'https://example.com/' };
@@ -284,7 +294,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal(together.find(({ status }) => status === 200)!.body.account, undefined);
 
     const { token } = (await signIn(api, 'hedy')).body;
-    assert.equal((await summarize(api, token)).body.account.used.summaries, 1);
+    assert.equal((await summarize(api, token)).body.account.videosUsed, 1);
   });
 
   it('keeps half of the AI for people with an account', async () => {
@@ -316,37 +326,39 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
   it('holds the free limits, also when requests arrive together or the API restarts', async () => {
     const api = await startApi();
     const { token } = (await signIn(api, 'grace')).body;
-    const together = await Promise.all(Array.from({ length: 8 }, () => summarize(api, token)));
-    assert.equal(together.filter((reply) => reply.status === 200).length, 3);
+    const together = await Promise.all(Array.from({ length: 8 }, (_, video) => summarize(api, token, video)));
+    assert.equal(together.filter((reply) => reply.status === 200).length, 5);
     const refused = together.find((reply) => reply.status !== 200)!;
     assert.equal(refused.status, 402);
     assert.equal(refused.body.code, 'PLAN_LIMIT');
-    assert.equal(refused.body.error, 'You have used all your free summaries for this month.');
+    assert.equal(refused.body.error, 'You have used all your videos for this month.');
 
     const restarted = await startApi();
-    assert.equal((await summarize(restarted, token)).status, 402);
-    for (let asked = 1; asked <= 5; asked += 1) {
-      const reply = await ask(restarted, token);
-      assert.equal(reply.status, 200);
-      assert.equal(reply.body.account.used.questions, asked);
+    assert.equal((await summarize(restarted, token, 9)).status, 402);
+    const counted = together.findIndex((reply) => reply.status === 200);
+    for (let time = 0; time < 6; time += 1) {
+      for (const reply of [await ask(restarted, token, counted), await summarize(restarted, token, counted)]) {
+        assert.equal(reply.status, 200);
+        assert.equal(reply.body.account.videosUsed, 5);
+      }
     }
-    assert.equal((await ask(restarted, token)).status, 402);
+    assert.equal((await ask(restarted, token, 9)).status, 402);
   });
 
-  it('gives an action back when the AI fails', async () => {
+  it('takes a video off the count when the AI fails', async () => {
     const api = await startApi();
     const { token } = (await signIn(api, 'linus')).body;
     geminiFails = true;
     assert.equal((await summarize(api, token)).status, 502);
     geminiFails = false;
-    assert.equal((await account(api, token)).used.summaries, 0);
+    assert.equal((await account(api, token)).videosUsed, 0);
   });
 
-  it('gives 5000 actions while a subscription runs, and the free plan after it', async () => {
+  it('gives the videos of a plan while a subscription runs, and the free plan after it', async () => {
     const api = await startApi();
     const { token } = (await signIn(api, 'margaret')).body;
-    for (let used = 0; used < 3; used += 1) await summarize(api, token);
-    assert.equal((await summarize(api, token)).status, 402);
+    for (let video = 0; video < 5; video += 1) await summarize(api, token, video);
+    assert.equal((await summarize(api, token, 5)).status, 402);
 
     const records = `${pocketBaseUrl}/api/collections/subscriptions/records`;
     const [user] = (
@@ -355,25 +367,26 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     const created = await send(
       'POST',
       records,
-      { user: user!.id, paid_until: new Date(Date.now() + 60_000).toISOString() },
+      { user: user!.id, plan: 'pro', paid_until: new Date(Date.now() + 60_000).toISOString() },
       serviceToken,
     );
     assert.equal(created.status, 200);
-    const paid = await summarize(api, token);
+    const paid = await summarize(api, token, 5);
     assert.equal(paid.status, 200);
-    assert.equal(paid.body.account.plan, 'paid');
-    assert.deepEqual(paid.body.account.limits, { total: 5_000 });
+    const { planId, videosUsed, videoLimit, canExport } = paid.body.account;
+    assert.deepEqual([planId, videosUsed, videoLimit, canExport], ['pro', 6, 3_000, true]);
 
     // The last of them, and then no more.
     const usage = `${pocketBaseUrl}/api/collections/ai_usage/records`;
     const [counts] = (await send('GET', `${usage}?filter=(user='${user!.id}')`, undefined, serviceToken)).body
       .items as Array<{ id: string }>;
-    await send('PATCH', `${usage}/${counts!.id}`, { summaries: 4_000, questions: 999 }, serviceToken);
-    assert.equal((await ask(api, token)).status, 200);
-    const refused = await summarize(api, token);
+    const videos = Array.from({ length: 2_999 }, (_, index) => videoCode(user!.id, monthKey(), `other-${index}`));
+    await send('PATCH', `${usage}/${counts!.id}`, { videos }, serviceToken);
+    assert.equal((await summarize(api, token, 6)).body.account.videosUsed, 3_000);
+    const refused = await summarize(api, token, 7);
     assert.equal(refused.status, 402);
     assert.equal(refused.body.code, 'PLAN_LIMIT');
-    assert.equal(refused.body.error, 'You have used all your AI actions for this month.');
+    assert.equal(refused.body.error, 'You have used all your videos for this month.');
 
     const { id } = created.body as unknown as { id: string };
     await send('PATCH', `${records}/${id}`, { paid_until: new Date(Date.now() - 1_000).toISOString() }, serviceToken);
@@ -384,12 +397,13 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     const api = await startApi(polar.settings);
     const { token, account: fresh } = (await signIn(api, 'radia')).body;
     assert.equal(fresh.billing, 'buy');
-    assert.equal(fresh.paidActions, 5_000);
+    assert.equal(fresh.planId, 'free');
     const press = (path: string) => send('POST', `${api}${path}`, undefined, `Bearer ${token}`);
     assert.equal((await send('POST', `${api}/billing/checkout`)).status, 401);
     assert.equal((await press('/billing/portal')).status, 404);
 
-    assert.equal((await press('/billing/checkout')).body.url, 'https://polar.sh/checkout/polar_c_test');
+    const bought = await send('POST', `${api}/billing/checkout`, { plan: 'starter' }, `Bearer ${token}`);
+    assert.equal(bought.body.url, 'https://polar.sh/checkout/polar_c_test');
     const user: string = (await itemsOf('users', "email='radia@example.com'"))[0]!.id;
     assert.equal(polar.calls.at(-1)!.body.external_customer_id, user);
     assert.equal(polar.customers[0]!.email, 'radia@example.com');
@@ -411,7 +425,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
 
     assert.equal(await report({ minute: 1 }), 200);
     assert.equal(await plan(), 'paid manage');
-    assert.match((await press('/billing/checkout')).body.url, /portal/, 'nobody pays twice');
+    assert.match((await press('/billing/checkout')).body.url, /shop\.example\/checkout\?ticket=/, 'nobody pays twice');
     assert.match((await press('/billing/portal')).body.url, /portal/);
 
     // Older news, and the same again, change nothing.
@@ -420,6 +434,12 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     await Promise.all([report({ minute: 1 }), report({ minute: 1 }), report({ minute: 1 })]);
     const [same, ...more] = await records();
     assert.deepEqual([{ ...same, updated: '' }, more], [{ ...first, updated: '' }, []]);
+
+    // To another plan and back.
+    for (const [at, plan] of [[2, 'starter'], [2.5, 'legacy']] as const) {
+      await report({ minute: at, data: { product_id: PRODUCTS[plan] } });
+      assert.equal((await account(api, token)).planId, plan);
+    }
 
     // Cancelled for the end of the month: still paid, until then.
     const ending = (ends_at: string) => ({ cancel_at_period_end: true, ends_at });
@@ -456,7 +476,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     type Fields = Array<{ name: string }>;
     const fields = async () => ((await send('GET', path, undefined, serviceToken)).body as unknown as { fields: Fields }).fields;
     const before = await fields();
-    const old = before.filter(({ name }) => !['status', 'subscribed_at', 'event_at'].includes(name));
+    const old = before.filter(({ name }) => !['plan', 'status', 'subscribed_at', 'event_at'].includes(name));
     assert.equal((await send('PATCH', path, { fields: old }, serviceToken)).status, 200);
     const api = await startApi();
     await signIn(api, 'frances');
@@ -481,7 +501,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     const reply = await summarize(nearlySpent, token);
     assert.equal(reply.status, 503);
     assert.match(reply.body.error!, /limit for this month/);
-    assert.equal((await account(nearlySpent, token)).used.summaries, 1);
+    assert.equal((await account(nearlySpent, token)).videosUsed, 1);
   });
 
   it('stops a paid account at its own cost limit, remembers it, and leaves everyone else alone', async () => {
@@ -492,21 +512,22 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.equal((await ask(api, token)).status, 200);
     await sleep(200);
     // Twice 10,000 tokens in at $0.30 and 400 out at $2.50 per million.
-    const { micro_usd, summaries, questions } = await usage();
-    assert.deepEqual({ micro_usd, summaries, questions }, { micro_usd: 8_000, summaries: 1, questions: 1 });
+    const { micro_usd, videos } = await usage();
+    assert.deepEqual([micro_usd, videos.length], [8_000, 1]);
 
     // Room for what was spent, but not for the most another call may cost.
-    const restarted = await startApi({ paidMonthlyAiUsd: 0.011 });
+    const planAiUsd = { ...readConfig({}).planAiUsd, legacy: 0.011 };
+    const restarted = await startApi({ planAiUsd });
     for (const refused of [await summarize(restarted, token), await ask(restarted, token)]) {
       assert.equal(refused.status, 402);
-      assert.equal(refused.body.code, 'COST_LIMIT');
+      assert.equal(refused.body.code, 'FAIR_USE');
       assert.equal(
         refused.body.error,
-        'You have reached the AI cost limit of your plan for this month. It resets next month.',
+        'You have reached the fair-use limit of your plan for this month. It resets next month.',
       );
     }
     const now = await usage();
-    assert.deepEqual([now.micro_usd, now.summaries, now.questions], [8_000, 1, 1], 'nothing was counted');
+    assert.deepEqual([now.micro_usd, now.videos.length], [8_000, 1], 'nothing was counted');
 
     // Another paid account, a free one and a visitor.
     const other = await signInPaid(restarted, 'karen');
@@ -525,20 +546,20 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     const { fields } = (await send('GET', path, undefined, serviceToken)).body as unknown as {
       fields: Array<{ name: string }>;
     };
-    const old = fields.filter(({ name }) => name !== 'micro_usd');
-    assert.equal(old.length, fields.length - 1);
+    const old = fields.filter(({ name }) => !['micro_usd', 'videos'].includes(name));
+    assert.equal(old.length, fields.length - 2);
     assert.equal((await send('PATCH', path, { fields: old }, serviceToken)).status, 200);
     const before = await itemsOf('ai_usage');
     assert.ok(before.length > 1 && before.every((record) => !('micro_usd' in record)));
 
     const updated = await startApi();
-    assert.equal((await account(updated, token)).used.summaries, 1);
+    assert.equal((await account(updated, token)).videosUsed, 0, 'counted in another way');
     const after = await itemsOf('ai_usage');
-    assert.deepEqual(after, before.map((record) => ({ ...record, micro_usd: 0 })));
+    assert.deepEqual(after, before.map((record) => ({ ...record, micro_usd: 0, videos: null })));
     assert.equal((await summarize(updated, token)).status, 200);
     await sleep(200);
     const [counts] = await itemsOf('ai_usage', `user='${userId}'`);
-    assert.deepEqual([counts!.micro_usd, counts!.summaries], [4_000, 2]);
+    assert.deepEqual([counts!.micro_usd, counts!.videos.length], [4_000, 1]);
   });
 
   it('switches on nightly backups, and leaves a schedule someone chose alone', async () => {
@@ -566,7 +587,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
 
     const ownerEmail = 'unlimited-owner@example.com';
     const api = await startApi(
-      { paidMonthlyActions: 1, paidMonthlyAiUsd: 0.000001 },
+      { planAiUsd: { free: 1e-6, starter: 1e-6, pro: 1e-6, unlimited: 1e-6, legacy: 1e-6 } },
       createHash('sha256').update(ownerEmail).digest('hex'),
     );
     const current = await account(api, existing);
@@ -589,7 +610,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     // Removing verification also removes the Google link; signing in links it again.
     assert.equal((await signIn(api, 'unlimited-owner')).body.account.unlimited, true);
     const pb = new PocketBase(pocketBaseUrl, serviceToken);
-    const accounts = new Accounts(pb, 5_000, null, createHash('sha256').update(ownerEmail).digest('hex'));
+    const accounts = new Accounts(pb, { ownerEmailHash: createHash('sha256').update(ownerEmail).digest('hex') });
     assert.equal(await accounts.isUnlimited({ id: owner!.id, email: ownerEmail }), true);
     const links = await itemsOf('_externalAuths', `recordRef='${owner!.id}'`);
     assert.equal(links.length, 1);

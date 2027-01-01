@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { PLANS, type PlanId, type SoldPlan } from './plans.js';
 
 // Polar removes this version in April 2027. The next one, 2027-01, has everything used
 // here too. The webhook endpoint in Polar has its own version, which should be the same.
@@ -19,14 +20,18 @@ export interface PolarSettings {
   accessToken: string;
   apiBase: string;
   webhookSecret: string;
-  /** The one product on sale. */
-  productId: string;
+  /** The product of each plan. Empty for a plan without one. */
+  products: Record<PaidPlan, string>;
 }
+
+/** The plans that come with a subscription. */
+export type PaidPlan = Exclude<PlanId, 'free'>;
 
 /** What one message from Polar means for one person's plan. */
 export interface SubscriptionChange {
   userId: string;
   subscriptionId: string;
+  plan: PaidPlan;
   status: string;
   paidUntil: Date;
   /** When the subscription was made. A later one replaces an earlier one. */
@@ -49,6 +54,8 @@ interface SubscriptionEvent {
     pause_at_period_end: boolean;
     ends_at: string | null;
     past_due_at?: string | null;
+    /** A change of the plan that waits for the next month. */
+    pending_update?: { applies_at?: string; product_id?: string | null } | null;
     metadata?: { user_id?: unknown };
     customer?: { external_id?: string | null };
   };
@@ -70,24 +77,33 @@ export class PolarError extends Error {
   }
 }
 
+/** Whether going from one plan to the other costs more. */
+export function isUpgrade(from: PlanId, to: PlanId): boolean {
+  return PLANS[to].price > PLANS[from].price;
+}
+
 /** Whether a subscription with this status is over for good. */
 export function hasEnded(status: string | undefined): boolean {
   return ENDED.includes(status ?? '');
 }
 
-/** Sells the paid plan. https://polar.sh/docs */
+/** Sells the plans. https://polar.sh/docs */
 export class Polar {
   constructor(private readonly settings: PolarSettings) {}
 
   /** Address of the page at Polar where this person can pay. It works for a day. */
-  async createCheckout(user: { id: string; email: string }, siteUrl: string): Promise<string> {
+  async createCheckout(
+    user: { id: string; email: string },
+    siteUrl: string,
+    plan: SoldPlan,
+  ): Promise<string> {
     await this.ensureCustomer(user);
     const { url } = await this.request<{ url: string }>('POST', 'checkouts/', {
-      products: [this.settings.productId],
+      products: [this.settings.products[plan]],
       external_customer_id: user.id,
       // Polar copies this to the subscription, where it outlives the customer.
       metadata: { user_id: user.id },
-      success_url: `${siteUrl}/checkout`,
+      success_url: `${siteUrl}/thank-you`,
       return_url: siteUrl,
     });
     return url;
@@ -101,6 +117,19 @@ export class Polar {
       { external_customer_id: userId, return_url: returnUrl },
     );
     return session.customer_portal_url;
+  }
+
+  /**
+   * Moves a subscription to another plan. A bigger one starts now, and the card is
+   * charged the difference for the rest of the month: if that fails, nothing changes.
+   * A smaller one waits for the next month, because this one is already paid for.
+   * What Polar reports afterwards is what changes the plan here.
+   */
+  async changePlan(subscriptionId: string, from: PlanId, to: SoldPlan): Promise<void> {
+    await this.request('PATCH', `subscriptions/${subscriptionId}`, {
+      product_id: this.settings.products[to],
+      proration_behavior: isUpgrade(from, to) ? 'invoice' : 'next_period',
+    });
   }
 
   /** Ends a subscription at once, not at the end of the month. */
@@ -151,23 +180,30 @@ export class Polar {
   readChange(rawBody: string): SubscriptionChange | null {
     const { type, timestamp, data } = JSON.parse(rawBody) as SubscriptionEvent;
     if (!type?.startsWith('subscription.') || !timestamp || !data) return null;
+    const at = new Date(timestamp);
     // The same Polar account can sell other things.
-    if (data.product_id !== this.settings.productId) return null;
+    const plan = this.planOf(currentProduct(data, at));
+    if (!plan) return null;
     // Nothing has been paid yet.
     if (data.status === 'incomplete') return null;
 
     const userId = data.metadata?.user_id ?? data.customer?.external_id;
     if (typeof userId !== 'string' || !/^[a-z0-9]{15}$/.test(userId)) return null;
 
-    const at = new Date(timestamp);
     return {
       userId,
       subscriptionId: data.id,
+      plan,
       status: data.status,
       paidUntil: paidUntil(data, at),
       createdAt: new Date(data.created_at),
       at,
     };
+  }
+
+  private planOf(productId: string): PaidPlan | undefined {
+    const plans = Object.keys(this.settings.products) as PaidPlan[];
+    return plans.find((plan) => productId && this.settings.products[plan] === productId);
   }
 
   /**
@@ -240,6 +276,15 @@ function signingKeys(secret: string): Buffer[] {
   const keys = [Buffer.from(secret)];
   if (/^[A-Za-z0-9+/]{16,}={0,2}$/.test(encoded)) keys.push(Buffer.from(encoded, 'base64'));
   return keys;
+}
+
+/** Polar does not say whether the news of a new month already names the plan that starts with it. */
+function currentProduct(
+  { product_id, pending_update: pending }: NonNullable<SubscriptionEvent['data']>,
+  at: Date,
+): string {
+  const applies = Date.parse(pending?.applies_at ?? '') <= at.getTime();
+  return (applies && pending?.product_id) || product_id;
 }
 
 function paidUntil(data: NonNullable<SubscriptionEvent['data']>, at: Date): Date {

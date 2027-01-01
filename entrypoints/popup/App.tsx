@@ -33,11 +33,13 @@ import {
 import {
   ACCOUNT_KEY,
   ACCOUNT_MESSAGE,
+  canUpgrade,
+  FREE_VIDEOS,
   GUEST_KEY,
   GUEST_SUMMARIES,
   isUsedUp,
   mayAutoSummarize,
-  needsUpgrade,
+  mayExport,
   readAccount,
   readGuestSummaries,
   type AccountMessage,
@@ -61,6 +63,7 @@ import {
   readSummaryCache,
   findCachedSummary,
   loadedCommentsAt,
+  wasSummarizedThisMonth,
   type SavedSummary,
 } from '@/lib/summary-cache';
 import {
@@ -80,7 +83,7 @@ import {
   uiText,
   type UiCopy,
 } from '@/lib/ui-text';
-import { AccountMenu, resetNote, usageMeters } from './AccountMenu';
+import { AccountMenu, resetNote, videoCount } from './AccountMenu';
 import { AutoToggle } from './AutoToggle';
 import { ChatPanel } from './ChatPanel';
 import {
@@ -88,6 +91,7 @@ import {
   DownloadIcon,
   EarthIcon,
   HeartIcon,
+  LockIcon,
   PinIcon,
   RefreshIcon,
   SearchIcon,
@@ -532,6 +536,54 @@ function CommentSearchField({
   );
 }
 
+/** The buttons that save the comments, or what to do to get them. */
+export function ExportTools({
+  allowed,
+  disabled,
+  running,
+  planAction,
+  onExport,
+  onPlans,
+}: {
+  /** Whether the plan includes it. Without that the buttons explain themselves. */
+  allowed: boolean;
+  disabled: boolean;
+  running: 'csv' | 'pdf' | null;
+  /** What the button to the plans says. */
+  planAction: string;
+  onExport: (kind: 'csv' | 'pdf') => void;
+  onPlans: () => void;
+}) {
+  const { copy } = useUiText();
+  const [asked, setAsked] = useState(false);
+  const button = (kind: 'csv' | 'pdf', title: string) => (
+    <button
+      type="button"
+      className="chip"
+      onClick={() => (allowed ? onExport(kind) : setAsked(true))}
+      disabled={allowed && (disabled || running !== null)}
+      title={allowed ? title : copy.exportLocked}
+    >
+      {allowed ? <DownloadIcon /> : <LockIcon />}
+      {running === kind ? copy.exporting : kind.toUpperCase()}
+    </button>
+  );
+  return (
+    <>
+      {button('csv', copy.exportCsvTitle)}
+      {button('pdf', copy.exportPdfTitle)}
+      {asked && !allowed && (
+        <div className="export-locked" role="status">
+          <p>{copy.exportLocked}</p>
+          <button type="button" className="primary-button" onClick={onPlans}>
+            {planAction}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 function CommentsPane({
   snapshot,
   tabId,
@@ -544,9 +596,12 @@ function CommentsPane({
   isBusy,
   filterUnavailable,
   exportKind,
+  canExport,
+  planAction,
   onSortChange,
   onToggleShowSpam,
   onExport,
+  onPlans,
   onLoadAll,
   onLoadMore,
   pageCanLoadMore,
@@ -562,9 +617,12 @@ function CommentsPane({
   isBusy: boolean;
   filterUnavailable: boolean;
   exportKind: 'csv' | 'pdf' | null;
+  canExport: boolean;
+  planAction: string;
   onSortChange: (next: CommentSortOrder) => void;
   onToggleShowSpam: () => void;
   onExport: (kind: 'csv' | 'pdf') => void;
+  onPlans: () => void;
   onLoadAll: () => void;
   onLoadMore: () => void;
   pageCanLoadMore: boolean;
@@ -830,26 +888,14 @@ function CommentsPane({
 
       <CommentSearchField onQuery={publishQuery} />
       <div className="comment-tools">
-        <button
-          type="button"
-          className="chip"
-          onClick={() => onExport('csv')}
-          disabled={isLoadingAll || exportKind !== null}
-          title={copy.exportCsvTitle}
-        >
-          <DownloadIcon />
-          {exportKind === 'csv' ? copy.exporting : 'CSV'}
-        </button>
-        <button
-          type="button"
-          className="chip"
-          onClick={() => onExport('pdf')}
-          disabled={isLoadingAll || exportKind !== null}
-          title={copy.exportPdfTitle}
-        >
-          <DownloadIcon />
-          {exportKind === 'pdf' ? copy.exporting : 'PDF'}
-        </button>
+        <ExportTools
+          allowed={canExport}
+          disabled={isLoadingAll}
+          running={exportKind}
+          planAction={planAction}
+          onExport={onExport}
+          onPlans={onPlans}
+        />
         <button type="button" className="chip" onClick={onLoadAll} disabled={isBusy}>
           {isLoadingAll ? copy.loadingShort : copy.loadAll}
         </button>
@@ -932,6 +978,8 @@ function App() {
   const [guestUsed, setGuestUsed] = useState(0);
   const guestLeft = Math.max(0, GUEST_SUMMARIES - guestUsed);
   const mustSignIn = signedOut && guestLeft === 0;
+  // The open video, if it is one of those counted this month.
+  const [countedVideoId, setCountedVideoId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   // Asked from this popup and not answered yet. It joins the chat with its answer.
@@ -1185,6 +1233,18 @@ function App() {
   }, [activeVideoId, replyLanguage]);
 
   useEffect(() => {
+    let isCurrent = true;
+    void readSummaryCache().then((cache) => {
+      if (!isCurrent) return;
+      const isCounted = activeVideoId && wasSummarizedThisMonth(cache, activeVideoId);
+      setCountedVideoId(isCounted ? activeVideoId : null);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeVideoId, summaryState.kind]);
+
+  useEffect(() => {
     setSortOrder(DEFAULT_COMMENT_SORT_ORDER);
   }, [activeVideoId]);
 
@@ -1327,7 +1387,7 @@ function App() {
     if (reply.error) setAccountError(localizeMessage(reply.error, copy));
   };
 
-  const plan = account?.kind === 'signed-in' ? account.status.plan : account?.kind;
+  const plan = account?.kind === 'signed-in' ? account.status.planId : account?.kind;
   useEffect(() => {
     // "Sign in" and "limit reached" are no longer true after signing in or upgrading.
     setSummaryState((current) => (current.kind === 'error' ? { kind: 'idle' } : current));
@@ -1541,7 +1601,7 @@ function App() {
   };
 
   const exportComments = async (kind: 'csv' | 'pdf') => {
-    if (state.kind !== 'ready' || exportKind) return;
+    if (state.kind !== 'ready' || exportKind || !mayExport(account)) return;
 
     const { snapshot, tabId } = state;
     const spamHidden =
@@ -1922,11 +1982,16 @@ function App() {
     (summaryState.kind === 'error' &&
       signedOut &&
       (mustSignIn || summaryState.message === copy.signInRequired));
-  const noSummariesLeft = isUsedUp(account, 'summaries');
-  const noQuestionsLeft = isUsedUp(account, 'questions');
+  // Another summary of a video that is counted already is always possible.
+  const noVideosLeft = isUsedUp(account) && countedVideoId !== activeVideoId;
+  const openPlans = () => void runAccountAction('plans');
+  const reachedLimit = (message: string | null) =>
+    message === copy.allVideosUsed || message === copy.fairUseLimit;
   const allowance =
     account?.kind === 'signed-in'
-      ? usageMeters(account.status, copy, replyLanguage)[0]?.text
+      ? account.status.videoLimit === null
+        ? undefined
+        : videoCount(account.status, copy, replyLanguage)
       : !signedOut
         ? undefined
         : mustSignIn
@@ -2081,29 +2146,26 @@ function App() {
                   {summaryState.kind === 'idle' && mustSignIn && (
                     <>
                       <p>
-                        <strong>{copy.guestUsedUp}</strong> {copy.signInForAi}
+                        <strong>{copy.guestUsedUp}</strong>{' '}
+                        {fill(copy.signInForVideos, { limit: FREE_VIDEOS })}
                       </p>
                       <GoogleSignIn {...signIn} />
                     </>
                   )}
 
                   {summaryState.kind === 'idle' &&
-                    noSummariesLeft &&
+                    noVideosLeft &&
                     account?.kind === 'signed-in' && (
                       <>
                         <p>
-                          <strong>
-                            {account.status.limits.total === undefined
-                              ? copy.allSummariesUsed
-                              : copy.allActionsUsed}
-                          </strong>{' '}
+                          <strong>{copy.allVideosUsed}</strong>{' '}
                           {resetNote(account.status, copy, replyLanguage)}
                         </p>
-                        {needsUpgrade(account, 'summaries') && (
+                        {canUpgrade(account) && (
                           <button
                             type="button"
                             className="primary-button"
-                            onClick={() => void runAccountAction('checkout')}
+                            onClick={openPlans}
                             disabled={accountBusy}
                           >
                             {copy.upgrade}
@@ -2112,7 +2174,7 @@ function App() {
                       </>
                     )}
 
-                  {summaryState.kind === 'idle' && !mustSignIn && !noSummariesLeft && (
+                  {summaryState.kind === 'idle' && !mustSignIn && !noVideosLeft && (
                     <>
                       <p>{autoSummarize ? copy.autoSummarizeOn : copy.summarizeIntro}</p>
                       <button
@@ -2155,17 +2217,18 @@ function App() {
                       </p>
                       {asksToSignIn ? (
                         <GoogleSignIn {...signIn} />
-                      ) : needsUpgrade(account, 'summaries') ? (
+                      ) : reachedLimit(summaryState.message) && canUpgrade(account) ? (
                         <button
                           type="button"
                           className="primary-button"
-                          onClick={() => void runAccountAction('checkout')}
+                          onClick={openPlans}
                           disabled={accountBusy}
                         >
                           {copy.upgrade}
                         </button>
                       ) : (
-                        !noSummariesLeft && (
+                        !noVideosLeft &&
+                        !reachedLimit(summaryState.message) && (
                           <button
                             type="button"
                             className="secondary-button"
@@ -2213,7 +2276,7 @@ function App() {
                           disabled={
                             isBusy ||
                             mustSignIn ||
-                            noSummariesLeft ||
+                            noVideosLeft ||
                             capturedCount(state.snapshot) === 0
                           }
                           title={copy.updateTitle}
@@ -2222,7 +2285,7 @@ function App() {
                           {copy.update}
                         </button>
                       </div>
-                      {allowance && (signedOut || noSummariesLeft) && (
+                      {allowance && (signedOut || noVideosLeft) && (
                         <p className="allowance">{allowance}</p>
                       )}
                     </div>
@@ -2232,17 +2295,14 @@ function App() {
                 {!asksToSignIn && (
                   <ChatPanel
                     disabled={
-                      noQuestionsLeft ||
                       capturedCount(state.snapshot) === 0 ||
                       (summaryState.kind === 'working' && !summaryState.previous) ||
                       isLoadingAll
                     }
                     disabledReason={
-                      noQuestionsLeft
-                        ? copy.allQuestionsUsed
-                        : capturedCount(state.snapshot) === 0
-                          ? copy.loadCommentsFirst
-                          : copy.waitUntilLoaded
+                      capturedCount(state.snapshot) === 0
+                        ? copy.loadCommentsFirst
+                        : copy.waitUntilLoaded
                     }
                     pending={
                       openQuestion === undefined
@@ -2259,9 +2319,7 @@ function App() {
                     onDraftChange={setChatDraft}
                     error={chatError}
                     onUpgrade={
-                      needsUpgrade(account, 'questions')
-                        ? () => void runAccountAction('checkout')
-                        : undefined
+                      reachedLimit(chatError) && canUpgrade(account) ? openPlans : undefined
                     }
                     signIn={signedOut ? signIn : undefined}
                     messages={chatMessages}
@@ -2313,9 +2371,12 @@ function App() {
                     isBusy={isBusy}
                     filterUnavailable={filterUnavailable}
                     exportKind={exportKind}
+                    canExport={mayExport(account)}
+                    planAction={canUpgrade(account) ? copy.upgrade : copy.seePlans}
                     onSortChange={changeSortOrder}
                     onToggleShowSpam={toggleShowSpam}
                     onExport={(kind) => void exportComments(kind)}
+                    onPlans={openPlans}
                     onLoadAll={handleLoadAll}
                     onLoadMore={() => void loadMoreComments()}
                     pageCanLoadMore={pageCanLoadMore}
