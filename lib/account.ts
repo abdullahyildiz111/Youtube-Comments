@@ -17,8 +17,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** Sent by the backend. The plan and the counts are decided there, not here. */
 export interface AccountStatus {
   email: string;
-  /** Legacy is the one paid plan from before January 2027, which has what Pro has. */
-  planId: 'free' | 'starter' | 'pro' | 'unlimited' | 'legacy';
+  planId: 'free' | 'starter' | 'pro' | 'unlimited';
   planName: string;
   /** Different videos summarized this month. */
   videosUsed: number;
@@ -76,7 +75,7 @@ export function readStatus(status: AccountStatus): AccountStatus {
   const isPaid = plan === 'paid';
   return {
     ...status,
-    planId: unlimited ? 'unlimited' : isPaid ? 'legacy' : 'free',
+    planId: unlimited ? 'unlimited' : isPaid ? 'pro' : 'free',
     planName: unlimited ? 'Unlimited' : isPaid ? 'Pro' : 'Free',
     videosUsed: used?.summaries ?? 0,
     videoLimit: unlimited ? null : isPaid ? 3_000 : FREE_VIDEOS,

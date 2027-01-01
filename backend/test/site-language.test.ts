@@ -103,7 +103,7 @@ describe('translated website', () => {
       ['https://store.example/x', { STORE_URL: 'https://store.example/x' }],
     ];
     for (const [address, extra] of stores) {
-      const shop = createApp(readConfig({ ...SETTINGS, ...extra, PLAN_PRICE: '$4.56' }));
+      const shop = createApp(readConfig({ ...SETTINGS, ...extra }));
       const texts = readTexts('en');
       const soon = Object.entries(texts).find(([, text]) => text.startsWith('Coming soon'))![0];
       for (const code of CODES) {
@@ -120,11 +120,9 @@ describe('translated website', () => {
           assert.match(page, /\b300\b/, code);
           assert.match(page, /3[.,\s]?000/, code);
         }
-        assert.match(pricing, /\$4\.56/, code);
         assert.equal(home.includes('href="https://store.example/x"'), address !== '', code);
         assert.equal(home.includes(readTexts(code)[soon]!), address === '', code);
         const terms = await (await shop.request('/terms', { headers: { 'Accept-Language': code } })).text();
-        assert.match(terms, /\$4\.56/, code);
         assert.match(terms, /Ada &#60;Lovelace&#62;/, code);
         assert.match(terms, /mailto:help@shop\.example/, code);
       }

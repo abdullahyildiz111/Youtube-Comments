@@ -102,7 +102,7 @@ describe('the unlimited owner account', () => {
       videos: Array.from({ length: 5_000 }, (_, index) => videoCode('owner', month, `video-${index}`)),
       micro_usd: 200_000_000,
     });
-    const planAiUsd = { free: 1e-6, starter: 1e-6, pro: 1e-6, unlimited: 1e-6, legacy: 1e-6 };
+    const planAiUsd = { free: 1e-6, starter: 1e-6, pro: 1e-6, unlimited: 1e-6 };
     const call = api({ ...polar.settings, rateLimitPerMinute: 1, planAiUsd });
 
     // An existing session learns about it without signing in again.

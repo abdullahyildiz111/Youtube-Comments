@@ -35,9 +35,6 @@ serve(
         }
       }
     }
-    for (const name of ['PAID_MONTHLY_ACTIONS', 'PAID_MONTHLY_AI_USD']) {
-      if (process.env[name]) console.warn(`${name} is no longer used. Each plan has its own limits now.`);
-    }
     if (!config.aiApiKey) {
       console.warn(`${missingKeyMessage(config)} POST /summarize will return 503.`);
     }

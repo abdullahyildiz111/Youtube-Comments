@@ -91,7 +91,7 @@ function isNews(change: SubscriptionChange, known: Subscription | null): boolean
 
 /** The plan a subscription is for, whether or not it is paid at the moment. */
 export function subscribedPlan({ plan }: Subscription): PlanId {
-  return plan && plan !== 'free' && Object.hasOwn(PLANS, plan) ? (plan as PlanId) : 'legacy';
+  return plan && plan !== 'free' && Object.hasOwn(PLANS, plan) ? (plan as PlanId) : 'pro';
 }
 
 function planOf(subscription: Subscription | null): PlanId {

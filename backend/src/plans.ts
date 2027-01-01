@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
-/** `legacy` is the one paid plan that was sold before January 2027. It has what Pro has. */
-export type PlanId = 'free' | 'starter' | 'pro' | 'unlimited' | 'legacy';
+export type PlanId = 'free' | 'starter' | 'pro' | 'unlimited';
 
 export const SOLD_PLANS = ['starter', 'pro', 'unlimited'] as const;
 export type SoldPlan = (typeof SOLD_PLANS)[number];
@@ -20,7 +19,6 @@ export const PLANS: Record<PlanId, Plan> = {
   starter: { name: 'Starter', price: 5, videos: 300, canExport: false },
   pro: { name: 'Pro', price: 15, videos: 3_000, canExport: true },
   unlimited: { name: 'Unlimited', price: 75, videos: null, canExport: true },
-  legacy: { name: 'Pro', price: 7.99, videos: 3_000, canExport: true },
 };
 
 /** Where people ask for more than the plans have. */

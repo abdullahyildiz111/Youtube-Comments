@@ -125,7 +125,7 @@ export function addCheckout(
       const note = (text: string) => `<p class="current">${write(text)}</p>`;
       const cards = planCards(write, (plan) => {
         if (plan === 'free') return subscriptionId ? '' : note(CHECKOUT.yourPlan);
-        if (plan === current || (plan === 'pro' && current === 'legacy')) {
+        if (plan === current) {
           return note(CHECKOUT.yourPlan);
         }
         if (!forSale.includes(plan)) return note(CHECKOUT.notAvailable);
@@ -136,12 +136,11 @@ export function addCheckout(
         const query = new URLSearchParams({ ticket, plan });
         return `<a class="button" href="/checkout?${escapeHtml(String(query))}">${write(CHECKOUT.changeToThis, { plan: name })}</a>`;
       });
-      const earlier =
-        current === 'legacy' ? `<p class="lead">${write(CHECKOUT.earlierPlan)}</p>` : '';
       return `<section class="pricing checkout">
       <h1>${write(subscriptionId ? CHECKOUT.changePlan : CHECKOUT.choosePlan)}</h1>
-      <p class="lead">${write(CHECKOUT.forAccount, { account: user.email })}</p>${earlier}
+      <p class="lead">${write(CHECKOUT.forAccount, { account: user.email })}</p>
       ${cards}
+      <p class="note">${write(CHECKOUT.consent)}</p>
       ${subscriptionId ? `<div class="manage"><p>${write(CHECKOUT.manageHint)}</p>${manageButton(write, visitor)}</div>` : ''}
       <p class="note">${write(CHECKOUT.note)}</p>
     </section>`;
@@ -158,6 +157,7 @@ export function addCheckout(
       <p>${write(effect, { ...names, price: `$${PLANS[plan].price}` })}</p>
       <p>${write(CHECKOUT.forAccount, { account: user.email })}</p>
       ${form('/checkout', visitor, write(CHECKOUT.changeToThis, names), { plan, confirm: 'yes' })}
+      <p class="note">${write(CHECKOUT.consent)}</p>
       <p><a href="/checkout?${escapeHtml(String(new URLSearchParams({ ticket })))}">${write(CHECKOUT.backToPlans)}</a></p>
     </section>`;
     };
@@ -241,7 +241,7 @@ export function addCheckout(
   });
 
   const canChange = ({ current }: Visitor, plan: SoldPlan) =>
-    forSale.includes(plan) && plan !== current && !(plan === 'pro' && current === 'legacy');
+    forSale.includes(plan) && plan !== current;
 
   const formField = async (context: Context): Promise<(name: string) => string> => {
     const fields = await context.req.parseBody().catch((): Record<string, unknown> => ({}));

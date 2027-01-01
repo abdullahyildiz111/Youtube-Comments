@@ -17,7 +17,6 @@ describe('plans', () => {
       ['starter', 5, 300, false],
       ['pro', 15, 3_000, true],
       ['unlimited', 75, null, true],
-      ['legacy', 7.99, 3_000, true],
     ]);
     assert.deepEqual(['starter', 'pro', 'unlimited'].map(isSoldPlan), [true, true, true]);
     assert.deepEqual(['free', 'legacy', 'toString', '', null].map(isSoldPlan), Array(5).fill(false));
