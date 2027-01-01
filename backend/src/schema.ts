@@ -77,7 +77,7 @@ export async function prepareDatabase(pocketBase: PocketBase): Promise<void> {
         { name: 'paid_until', type: 'date', required: true },
         { name: 'provider', type: 'text' },
         { name: 'provider_id', type: 'text' },
-        // Starter, pro, unlimited or legacy. Empty means legacy.
+        // Starter, pro or unlimited. Empty counts as Pro.
         { name: 'plan', type: 'text' },
         { name: 'status', type: 'text' },
         // When it was made, and when the newest thing Polar reported about it happened.

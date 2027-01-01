@@ -30,8 +30,6 @@ export interface AppConfig {
   /** Shown on the website: who sells this, and how to reach them. */
   sellerName: string;
   supportEmail: string;
-  /** What the plan from before January 2027 costs the people who still have it. */
-  planPrice: string;
   /** Address in the Chrome Web Store. Empty until it is published there. */
   storeUrl: string;
   /** Nobody can buy a plan until every Polar setting is there. */
@@ -120,7 +118,6 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
     siteUrl: webAddress(env.SITE_URL),
     sellerName: env.SELLER_NAME?.trim() ?? '',
     supportEmail: env.SUPPORT_EMAIL?.trim() ?? '',
-    planPrice: env.PLAN_PRICE?.trim() || '$7.99',
     storeUrl: webAddress(env.STORE_URL),
     polarAccessToken: env.POLAR_ACCESS_TOKEN?.trim() ?? '',
     polarWebhookSecret: env.POLAR_WEBHOOK_SECRET?.trim() ?? '',
@@ -128,7 +125,6 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
       starter: env.POLAR_PRODUCT_STARTER?.trim() ?? '',
       pro: env.POLAR_PRODUCT_PRO?.trim() ?? '',
       unlimited: env.POLAR_PRODUCT_UNLIMITED?.trim() ?? '',
-      legacy: env.POLAR_PRODUCT_ID?.trim() ?? '',
     },
     // Tokens look the same in both, so this cannot be read from the token.
     polarEnvironment: polarEnvironment(env.POLAR_ENVIRONMENT),
@@ -145,7 +141,6 @@ export function readConfig(env: NodeJS.ProcessEnv): AppConfig {
       starter: amount(env.STARTER_MONTHLY_AI_USD, 0) || 3,
       pro: amount(env.PRO_MONTHLY_AI_USD, 0) || 9,
       unlimited: amount(env.UNLIMITED_MONTHLY_AI_USD, 0) || 50,
-      legacy: amount(env.LEGACY_MONTHLY_AI_USD, 0) || 5,
     },
     // Safety switches for the whole service. They are off when missing or 0.
     dailyAiCallLimit: wholeNumber(env.DAILY_AI_CALL_LIMIT, 0, 0) || Infinity,

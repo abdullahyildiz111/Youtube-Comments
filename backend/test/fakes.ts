@@ -156,13 +156,10 @@ export class FakePocketBase extends FakeServer {
 }
 
 export const DAY = 86_400_000;
-/** The product of the one plan that was sold before there were several. */
-export const PRODUCT = '7b1e0f4c-52a7-4d0e-9d54-0f9f7d3b7a11';
 export const PRODUCTS = {
   starter: '11111111-52a7-4d0e-9d54-0f9f7d3b7a11',
   pro: '22222222-52a7-4d0e-9d54-0f9f7d3b7a11',
   unlimited: '33333333-52a7-4d0e-9d54-0f9f7d3b7a11',
-  legacy: PRODUCT,
 };
 // Any 24 bytes. Polar shows secrets in this form.
 const SECRET = `whsec_${Buffer.from('a secret only for the tests').toString('base64')}`;
@@ -313,7 +310,7 @@ export function subscriptionEvent(news: News): Row {
       ends_at: null,
       ended_at: null,
       pause_at_period_end: false,
-      product_id: PRODUCT,
+      product_id: PRODUCTS.pro,
       customer_id: 'b2c0a0b5-0000-4000-8000-000000000000',
       metadata: { user_id: user },
       customer: { external_id: user },

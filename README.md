@@ -321,7 +321,6 @@ has a plan, which the API applies:
 | Starter | $5 | 300 | yes | no |
 | Pro | $15 | 3,000 | yes | yes |
 | Unlimited | $75 | no limit | yes | yes |
-| Earlier plan, not sold any more | $7.99 | 3,000, like Pro | yes | yes |
 
 These numbers are in `backend/src/plans.ts`. For more than that, the website asks people
 to write to support.
@@ -342,16 +341,12 @@ to write to support.
   | `STARTER_MONTHLY_AI_USD` | 3 |
   | `PRO_MONTHLY_AI_USD` | 9 |
   | `UNLIMITED_MONTHLY_AI_USD` | 50 |
-  | `LEGACY_MONTHLY_AI_USD` (the earlier plan) | 5 |
 
   Keep each below the price of its plan; the API warns at the start if one is not. `0`
   does not mean "no cap" but the default. The most a summary or an answer could cost is
   set aside before it starts, and what was not needed is given back. When too little is
   left, the API answers 402 with the code `FAIR_USE`, and no video is counted. The cost
   is in `ai_usage`, in millionths of a dollar (`micro_usd`).
-
-`PAID_MONTHLY_ACTIONS` and `PAID_MONTHLY_AI_USD` from before these plans do nothing any
-more and can be removed.
 
 `ai_usage` also has a code for each counted video (`videos`). It is a hash that is enough
 to recognize the same video for the same person in the same month, and does not say which
@@ -390,7 +385,7 @@ account, its plan and its counts.
 
 To give an account a plan by hand, add a record to `subscriptions` with the user, a
 `paid_until` date and the `plan`: `starter`, `pro` or `unlimited`. An empty `plan` counts
-as the earlier plan, as do the records from before there were several.
+as Pro.
 
 `npm test` covers this only if `POCKETBASE_BIN` points at a PocketBase program;
 it then runs against a temporary database.
@@ -406,7 +401,6 @@ policies and the page people see after paying (`/thank-you`) from `backend/site/
 | `SITE_URL` | Public address of the API, such as `https://example.com` |
 | `SELLER_NAME` | Legal name of whoever sells the plans |
 | `SUPPORT_EMAIL` | Shown on the website |
-| `PLAN_PRICE` | What people with the earlier plan pay, `$7.99` by default. Only text, in the terms |
 | `STORE_URL` | Address in the Chrome Web Store, once it is there |
 
 With `SITE_URL` set, pages opened at any other address of the server move there,
@@ -456,15 +450,13 @@ nothing. A plan without a product shows up on `/pricing`, but nobody can buy it.
 | `POLAR_PRODUCT_STARTER` | ID of the product for Starter, a UUID |
 | `POLAR_PRODUCT_PRO` | The same for Pro |
 | `POLAR_PRODUCT_UNLIMITED` | The same for Unlimited |
-| `POLAR_PRODUCT_ID` | The earlier plan for $7.99. Keep it while anyone still has that plan |
 
 Start in the [sandbox](https://sandbox.polar.sh/start). It has its own account,
 products, token and webhook, so do these steps there first and again in
 [production](https://polar.sh/start) later:
 
 1. **Catalog**: create three products that renew every month, with fixed prices of $5,
-   $15 and $75. Copy their IDs. Archive the earlier one for $7.99, so that nobody can
-   buy it; the people who have it keep it.
+   $15 and $75. Copy their IDs.
 2. **Settings > Access Tokens**: create a token with the scopes `checkouts:write`,
    `customers:write`, `customer_sessions:write` and `subscriptions:write`.
    Payments stop working when it expires.

@@ -10,10 +10,10 @@ export const CHECKOUT = {
   notAvailable: 'Not available yet',
   chooseThis: 'Choose {{plan}}',
   changeToThis: 'Change to {{plan}}',
-  earlierPlan:
-    'You have our earlier plan for {{earlierPrice}} a month, with everything in Pro. You can keep it.',
   manageHint: 'Cancel, change your card or see your invoices:',
   manage: 'Manage subscription',
+  consent:
+    'By subscribing you agree that the service starts right away, that payments are non-refundable, and that you waive the right of withdrawal. See the <a href="/terms">terms</a> and the <a href="/refunds">refund policy</a>.',
   note: 'Plans renew every month until you cancel, which you can do at any time. Polar, our reseller, handles the payment, and sales tax may be added or included. See the <a href="/terms">terms</a> and the <a href="/refunds">refund policy</a>.',
 
   signInTitle: 'Choose your plan in the extension',

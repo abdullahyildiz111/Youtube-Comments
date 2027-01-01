@@ -44,7 +44,6 @@ describe('texts about the plan', () => {
     ['free', 'Free', 'Free plan'],
     ['starter', 'Starter', 'Starter plan'],
     ['pro', 'Pro', 'Pro plan'],
-    ['legacy', 'Pro', 'Pro plan'],
     ['unlimited', 'Unlimited', 'Unlimited plan'],
   ])('name the %s plan', (planId, planName, label) => {
     expect(planLabel(status({ planId, planName }), en)).toBe(label);

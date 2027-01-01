@@ -436,7 +436,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.deepEqual([{ ...same, updated: '' }, more], [{ ...first, updated: '' }, []]);
 
     // To another plan and back.
-    for (const [at, plan] of [[2, 'starter'], [2.5, 'legacy']] as const) {
+    for (const [at, plan] of [[2, 'starter'], [2.5, 'pro']] as const) {
       await report({ minute: at, data: { product_id: PRODUCTS[plan] } });
       assert.equal((await account(api, token)).planId, plan);
     }
@@ -516,7 +516,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
     assert.deepEqual([micro_usd, videos.length], [8_000, 1]);
 
     // Room for what was spent, but not for the most another call may cost.
-    const planAiUsd = { ...readConfig({}).planAiUsd, legacy: 0.011 };
+    const planAiUsd = { ...readConfig({}).planAiUsd, pro: 0.011 };
     const restarted = await startApi({ planAiUsd });
     for (const refused of [await summarize(restarted, token), await ask(restarted, token)]) {
       assert.equal(refused.status, 402);
@@ -587,7 +587,7 @@ describe('accounts on PocketBase', { skip: BIN ? false : 'POCKETBASE_BIN is not 
 
     const ownerEmail = 'unlimited-owner@example.com';
     const api = await startApi(
-      { planAiUsd: { free: 1e-6, starter: 1e-6, pro: 1e-6, unlimited: 1e-6, legacy: 1e-6 } },
+      { planAiUsd: { free: 1e-6, starter: 1e-6, pro: 1e-6, unlimited: 1e-6 } },
       createHash('sha256').update(ownerEmail).digest('hex'),
     );
     const current = await account(api, existing);

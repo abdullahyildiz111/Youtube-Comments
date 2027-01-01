@@ -35,8 +35,8 @@ to "YouTube" in the title, end it with "for YouTube™".
 > FREE
 > Loading all comments automatically, sorting, searching and exporting are free and need no account. Your first 3 AI summaries need no account either. Sign in with Google to get 3 AI summaries and 5 questions every month.
 >
-> PAID PLAN
-> $7.99 a month for 5,000 AI actions (each summary or question is one) and automatic summaries when you open a video. A monthly limit on AI costs applies too, see our website. Cancel any time. 14-day refund.
+> PAID PLANS
+> Starter is $5 a month for 300 videos. Pro is $15 a month for 3,000 videos and exporting comments. Unlimited is $75 a month with no monthly number of videos. Plans renew every month until you cancel. Payments are not refundable once the subscription starts. See our website for the plans and the refund policy.
 >
 > YOUR DATA
 > The extension works only on YouTube. Loading, searching and exporting happen in your browser. Comments and the video title are sent to our server and an AI service only for an AI summary or answer, and we do not store them. If you sign in, we store your name, email, profile picture, plan and usage. We never sell your data.

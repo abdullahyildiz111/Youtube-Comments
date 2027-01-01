@@ -144,7 +144,6 @@ describe('videos a month', () => {
     for (const [plan, limit, canExport] of [
       ['starter', 300, false],
       ['pro', 3_000, true],
-      ['legacy', 3_000, true],
     ] as const) {
       give(plan);
       use(limit - 1);

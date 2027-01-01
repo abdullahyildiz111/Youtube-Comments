@@ -203,14 +203,12 @@ describe('config', () => {
 
   it('keeps the AI for a person cheaper than their plan unless told otherwise', () => {
     const { planAiUsd } = readConfig({});
-    assert.deepEqual(planAiUsd, { free: 0.5, starter: 3, pro: 9, unlimited: 50, legacy: 5 });
-    for (const plan of ['starter', 'pro', 'unlimited', 'legacy'] as const) {
+    assert.deepEqual(planAiUsd, { free: 0.5, starter: 3, pro: 9, unlimited: 50 });
+    for (const plan of ['starter', 'pro', 'unlimited'] as const) {
       assert.ok(planAiUsd[plan] < PLANS[plan].price, plan);
     }
     const cap = (value?: string) => readConfig({ UNLIMITED_MONTHLY_AI_USD: value }).planAiUsd.unlimited;
     assert.deepEqual([undefined, '', '0', '$50', '-1', '12.5'].map(cap), [50, 50, 50, 50, 50, 12.5]);
-    const old = readConfig({ PAID_MONTHLY_AI_USD: '100', PAID_MONTHLY_ACTIONS: '5000' });
-    assert.deepEqual(old.planAiUsd, planAiUsd, 'the settings of the earlier plan are not used');
   });
 
   it('knows the product of each plan', () => {
@@ -218,9 +216,8 @@ describe('config', () => {
       POLAR_PRODUCT_STARTER: ' a ',
       POLAR_PRODUCT_PRO: 'b',
       POLAR_PRODUCT_UNLIMITED: 'c',
-      POLAR_PRODUCT_ID: 'd',
     };
-    assert.deepEqual(readConfig(env).polarProducts, { starter: 'a', pro: 'b', unlimited: 'c', legacy: 'd' });
+    assert.deepEqual(readConfig(env).polarProducts, { starter: 'a', pro: 'b', unlimited: 'c' });
     assert.deepEqual(plansForSale(readConfig(env)), [], 'Polar itself is not set up');
   });
 

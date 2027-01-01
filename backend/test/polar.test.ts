@@ -9,7 +9,6 @@ import {
   DAY,
   FakePocketBase,
   FakePolar,
-  PRODUCT,
   PRODUCTS,
   fromNow,
   minute,
@@ -457,7 +456,6 @@ describe('selling the plans with Polar', () => {
         starter: ['Starter', 300, false],
         pro: ['Pro', 3_000, true],
         unlimited: ['Unlimited', null, true],
-        legacy: ['Pro', 3_000, true],
       };
       for (const [plan, [name, videoLimit, canExport]] of Object.entries(expected)) {
         pb.table('subscriptions').clear();
@@ -471,13 +469,13 @@ describe('selling the plans with Polar', () => {
       }
     });
 
-    it('is the earlier one for a subscription from before there were several', async () => {
+    it('is Pro when a paid subscription names no plan', async () => {
       const { report, planId } = api();
       await report();
       delete stored()[0]!.plan;
-      assert.equal(await planId(), 'legacy');
+      assert.equal(await planId(), 'pro');
       stored()[0]!.plan = '';
-      assert.equal(await planId(), 'legacy');
+      assert.equal(await planId(), 'pro');
     });
 
     it('changes with the product of the same subscription, in any order', async () => {
@@ -609,24 +607,6 @@ describe('selling the plans with Polar', () => {
         product_id: PRODUCTS.starter,
         proration_behavior: 'next_period',
       });
-    });
-
-    it('lets people keep the earlier plan, or leave it', async () => {
-      const { ticket, visit, report } = api();
-      await report();
-      polar.subscriptions.set('first', 'active');
-      const mine = await ticket();
-      const page = await visit(`/checkout?ticket=${mine}`);
-      assert.match(page.text, /our earlier plan for &#36;7\.99 a month|our earlier plan for \$7\.99 a month/);
-      assert.doesNotMatch(page.text, /Change to Pro/, 'it would only cost more');
-      await visit('/checkout', { ticket: mine, plan: 'pro', confirm: 'yes' });
-      assert.deepEqual(changes(), []);
-      await visit('/checkout', { ticket: mine, plan: 'starter', confirm: 'yes' });
-      await visit('/checkout', { ticket: mine, plan: 'unlimited', confirm: 'yes' });
-      assert.deepEqual(
-        changes().map(({ body }) => body.proration_behavior),
-        ['next_period', 'invoice'],
-      );
     });
 
     it('says what is wrong when Polar does not change the plan, and where to fix it', async () => {
@@ -844,20 +824,6 @@ describe('selling the plans with Polar', () => {
       const some = started(env);
       assert.equal((await some.buy('pro')).body.url, 'https://polar.sh/checkout/polar_c_test');
       assert.equal((await some.buy('starter')).status, 404);
-
-      // Before the new products are set, people who have the earlier plan keep it.
-      const none = started({
-        ...env,
-        POLAR_PRODUCT_PRO: '',
-        POLAR_PRODUCT_ID: PRODUCT,
-        POLAR_WEBHOOK_SECRET: polar.settings.polarWebhookSecret!,
-      });
-      assert.equal(await none.plan(), 'free undefined');
-      assert.equal((await none.press('/billing/checkout')).status, 404);
-      await none.report();
-      assert.equal(await none.plan(), 'paid manage');
-      polar.customers.push({ id: 'ada', email: 'ada@example.com', external_id: ADA });
-      assert.match((await none.press('/billing/checkout')).body.url, /portal/);
     });
 
     it('can be removed again without taking the plan from people who paid', async () => {

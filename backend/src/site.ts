@@ -35,7 +35,7 @@ const PAGES = {
   '/refunds': {
     file: 'refunds.html',
     title: 'Refund policy',
-    description: 'How to get your money back.',
+    description: 'When a payment can be refunded.',
   },
   '/thank-you': {
     file: 'thank-you.html',
@@ -202,7 +202,6 @@ export function addSite(app: Hono, config: AppConfig): Site | null {
   if (!config.sellerName || !config.supportEmail) return null;
 
   const values: Values = {
-    earlierPrice: config.planPrice,
     seller: config.sellerName,
     email: config.supportEmail,
     guestSummaries: GUEST_SUMMARIES,

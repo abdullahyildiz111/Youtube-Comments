@@ -35,7 +35,6 @@ const PLANS: Record<AccountStatus['planId'], AccountStatus> = {
   free: status(),
   starter: status({ planId: 'starter', videoLimit: 300, plan: 'paid', billing: 'manage' }),
   pro: status({ planId: 'pro', videoLimit: 3_000, canExport: true, plan: 'paid', billing: 'manage' }),
-  legacy: status({ planId: 'legacy', videoLimit: 3_000, canExport: true, plan: 'paid', billing: 'manage' }),
   unlimited: status({ planId: 'unlimited', videoLimit: null, canExport: true, plan: 'paid', billing: 'manage' }),
 };
 const signedIn = (account: AccountStatus): AccountState => ({
@@ -52,11 +51,11 @@ afterEach(() => {
 });
 
 describe('exporting comments', () => {
-  it('is part of Pro, Unlimited and the earlier paid plan', () => {
+  it('is part of Pro and Unlimited', () => {
     const allowed = Object.entries(PLANS)
       .filter(([, plan]) => mayExport(signedIn(plan)))
       .map(([id]) => id);
-    expect(allowed).toEqual(['pro', 'legacy', 'unlimited']);
+    expect(allowed).toEqual(['pro', 'unlimited']);
   });
 
   it('needs an account, except on a server without accounts', () => {
@@ -149,7 +148,7 @@ describe('an account status from before the plans', () => {
 
   it.each([
     ['free', {}, { planId: 'free', videosUsed: 3, videoLimit: 5, canExport: false }],
-    ['paid', { plan: 'paid' }, { planId: 'legacy', planName: 'Pro', videoLimit: 3_000, canExport: true }],
+    ['paid', { plan: 'paid' }, { planId: 'pro', planName: 'Pro', videoLimit: 3_000, canExport: true }],
     ['unlimited', { plan: 'paid', unlimited: true }, { planId: 'unlimited', videoLimit: null, canExport: true }],
   ])('is understood for the %s plan', async (_, changes, expected) => {
     const old = { ...earlier, ...changes } as unknown as AccountStatus;
