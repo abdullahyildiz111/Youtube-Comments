@@ -1,11 +1,10 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { defineConfig } from 'wxt';
+import { resolveServerUrl } from './lib/server-url';
 
-/** The server has to be known when the extension is built. */
-function serverHost(isDevelopment: boolean): string[] {
-  const address =
-    process.env.WXT_SUMMARY_API_URL?.trim() || (isDevelopment ? 'http://localhost:3000' : '');
-  return address ? [`${new URL(address).origin}/*`] : [];
-}
+/** The server has to be known when the extension is built. Stops the build if it is not. */
+const serverUrl = (mode: string) => resolveServerUrl(process.env.WXT_SUMMARY_API_URL, mode);
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
@@ -19,6 +18,16 @@ export default defineConfig({
       const action = manifest.action ?? manifest.browser_action;
       if (action) action.default_title = '__MSG_actionTitle__';
     },
+    // Version 1.1.0 reached the stores without a server. Look at what was really built.
+    'build:done': async ({ config }, { manifest }) => {
+      if (config.command !== 'build') return;
+      const address = serverUrl(config.mode);
+      const access = [...(manifest.permissions ?? []), ...(manifest.host_permissions ?? [])];
+      const script = await readFile(join(config.outDir, 'background.js'), 'utf8');
+      if (!access.includes(`${new URL(address).origin}/*`) || !script.includes(address)) {
+        throw new Error(`The built extension does not use the server ${address}.`);
+      }
+    },
   },
   manifest: ({ browser, mode }) => ({
     // The store name and summary, in every language: public/_locales.
@@ -28,7 +37,7 @@ export default defineConfig({
     default_locale: 'en',
     permissions: ['storage', 'identity'],
     host_permissions: [
-      ...serverHost(mode === 'development'),
+      `${new URL(serverUrl(mode)).origin}/*`,
       'https://*.youtube.com/*',
     ],
     ...(browser === 'firefox'
