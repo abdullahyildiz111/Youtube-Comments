@@ -14,13 +14,7 @@ Everything about AI, accounts and payments goes through a small API in
 GEMINI_API_KEY=your_key_here
 ```
 
-3. Copy `.env.example` to `.env` for the extension:
-
-```dotenv
-WXT_SUMMARY_API_URL=http://localhost:3000/summarize
-```
-
-4. Start the backend and extension in separate terminals:
+3. Start the backend and extension in separate terminals:
 
 ```bash
 npm install
@@ -35,7 +29,9 @@ WXT opens a browser with the extension installed. Open a YouTube video, then
 use **Load all comments** or **Summarize all comments**. Refresh the YouTube
 tab once after installing or updating the extension.
 
-Use `npm run build` to create a production Chromium build in `.output/`.
+Use `npm run build` to create a production Chromium build in `.output/`. It uses
+`https://comments.youtubemore.com`, and `npm run dev` uses `http://localhost:3000`.
+`WXT_SUMMARY_API_URL` in `.env` replaces both: see `.env.example`.
 
 ## What people are asked
 
@@ -252,7 +248,8 @@ AI_REQUEST_GAP_MS=4000
    Cloudflare, sits in front of Coolify and Coolify is configured to trust it.
 
 4. Assign a domain such as `https://summary.yourdomain.com`.
-5. Put that URL in the extension `.env` and rebuild:
+5. If it is not `https://comments.youtubemore.com`, put that URL in the extension
+   `.env` and rebuild:
 
 ```dotenv
 WXT_SUMMARY_API_URL=https://summary.yourdomain.com/summarize
@@ -515,5 +512,9 @@ checks the types.
 
 The extension needs an API that is at least as new: deploy the API first.
 
-Set `WXT_SUMMARY_API_URL` in `.env`, raise the version in `package.json` and run
-`npm run zip`. The texts and pictures for the store are in `store/`.
+Raise the version with `npm version --no-git-tag-version`, and run `npm run zip`
+and `npm run zip:firefox`. Leave `WXT_SUMMARY_API_URL` out of `.env`: the packages
+then use `https://comments.youtubemore.com`. A build stops with an error when its
+server address is not valid, or is missing from the manifest or the code.
+
+The texts and pictures for the store are in `store/`.

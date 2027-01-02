@@ -1,4 +1,4 @@
-const LOCAL_API_ORIGIN = 'http://localhost:3000';
+import { resolveServerUrl } from '@/lib/server-url';
 
 export class SummaryBackendNotConfiguredError extends Error {
   constructor() {
@@ -8,13 +8,10 @@ export class SummaryBackendNotConfiguredError extends Error {
 }
 
 export function getBackendUrl(path: string): string {
-  const configuredUrl = import.meta.env.WXT_SUMMARY_API_URL?.trim();
-  const rawUrl = configuredUrl || (import.meta.env.DEV ? LOCAL_API_ORIGIN : '');
-
-  if (!rawUrl) throw new SummaryBackendNotConfiguredError();
-
   try {
-    const url = new URL(rawUrl);
+    const url = new URL(
+      resolveServerUrl(import.meta.env.WXT_SUMMARY_API_URL, import.meta.env.MODE),
+    );
     url.pathname = path;
     return url.href;
   } catch {
